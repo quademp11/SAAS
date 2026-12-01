@@ -120,7 +120,7 @@ function BrandToggle() {
     <button
       className="hidden h-[26px] items-center gap-1 rounded-full border border-line bg-[var(--surface-2)] px-2 text-[10.5px] font-semibold text-muted transition-colors hover:text-ink xl:inline-flex"
       onClick={toggle}
-      aria-label={`Brand direction ${brand.toUpperCase()} — switch`}
+      aria-label={`${brand === "a" ? "Nizam" : "Daftar"} — switch brand direction`}
       title="Switch brand direction"
     >
       <Sparkles className="h-3 w-3" aria-hidden />
@@ -479,7 +479,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="text-[12px] font-medium text-ink">{business.owner}</span>
               <ChevronDown className="h-3 w-3 text-muted" aria-hidden />
             </Link>
-            <Link href="/design" className="lg:hidden" aria-label="Account">
+            <Link href="/design" className="lg:hidden" aria-label={`${business.initials} account menu`}>
               <Avatar initials={business.initials} accent size={28} />
             </Link>
           </div>

@@ -100,7 +100,10 @@ export default function CustomerLedgerPage() {
           <div className="flex items-start justify-between">
             <div>
               <div className="text-[12.5px] font-medium text-muted">Outstanding balance</div>
-              <div className="tnum mt-1.5 text-[32px] font-semibold leading-none tracking-[-0.035em] text-ink">
+              <div
+                className="tnum mt-1.5 text-[32px] font-semibold leading-none tracking-[-0.035em] text-ink"
+                data-testid="customer-balance"
+              >
                 {money(balance)}
               </div>
             </div>
@@ -145,7 +148,7 @@ export default function CustomerLedgerPage() {
             </div>
           </div>
 
-          <div className="table-wrap hidden sm:block">
+          <div className="table-wrap hidden sm:block" tabIndex={0} role="region" aria-label="Customer ledger entries">
             <table className="table">
               <thead>
                 <tr>

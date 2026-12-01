@@ -185,7 +185,7 @@ export default function AdminPlansPage() {
                     <input className="input h-8 w-[150px] ps-8 text-[11.5px]" placeholder="Find a plan" aria-label="Find a plan" />
                   </div>
                 </div>
-                <div className="table-wrap">
+                <div className="table-wrap" tabIndex={0} role="region" aria-label="Plan catalog">
                   <table className="table">
                     <thead>
                       <tr>

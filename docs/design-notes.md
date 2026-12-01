@@ -17,6 +17,8 @@ bun run dev            # http://127.0.0.1:3000
 - `/design` — every token and primitive, both brand directions, the reference notes
 - Theme toggle (sun/moon) and brand toggle (Nizam/Daftar chip) live in the top bar; both persist in `localStorage`
 - `bun run screenshots` regenerates `docs/screenshots/` (needs `PLAYWRIGHT_BROWSERS_PATH=./.playwright-browsers` after `bun x playwright install chromium`)
+- `bun run test:a11y` runs the axe audit against a running server and writes `docs/a11y/report.json`
+- `bun run test:e2e` runs the 10-step click-through test against a running server
 
 Everything on screen is mock data in `src/lib/data.ts` and `src/lib/money.ts`. Nothing is saved.
 
@@ -67,7 +69,7 @@ Nizam is the safer, more “software” choice. Daftar is warmer and more memora
 - Tables use real `<table>` semantics; the mobile version is a list of readable rows rather than a squeezed table
 - `<html lang="en">`, skip link, labelled inputs, `aria-live` on toasts
 
-**Not yet measured:** contrast ratios were chosen to pass AA by eye and token value, but no axe or Lighthouse run has been done. That is on the Phase 1 gate list.
+**Measured:** axe-core 4.14 over all nine screens in both themes at 390/820/1440, plus both brands at 1440 — 72 runs, **zero WCAG 2.0/2.1/2.2 A/AA violations**, report in `docs/a11y/report.json`. The first pass found real failures, fixed in the tokens rather than muted: warning amber `0.63 → 0.545` and info blue `0.552 → 0.515` in light, muted grey `0.552 → 0.522` (it was 4.44:1), Brand B muted/info darkened to match, and dark-mode danger buttons now use dark ink on their light red instead of white. Two aria-labels were rewritten to contain their visible text, and scrollable table wrappers became keyboard-focusable. What axe cannot judge — focus order, reading order, screen-reader phrasing — is still unverified.
 
 ---
 

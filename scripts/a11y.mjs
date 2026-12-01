@@ -1,0 +1,98 @@
+import { chromium } from "playwright";
+import AxeBuilder from "@axe-core/playwright";
+import fs from "node:fs/promises";
+
+const base = process.env.SHOT_BASE ?? "http://127.0.0.1:3100";
+
+const screens = [
+  ["dashboard", "/dashboard"],
+  ["invoice-creation", "/sales/new"],
+  ["customer-ledger", "/customers/c-1042"],
+  ["inventory", "/inventory"],
+  ["report", "/reports"],
+  ["onboarding", "/onboarding"],
+  ["pricing", "/pricing"],
+  ["admin-plans", "/admin/plans"],
+  ["design-system", "/design"],
+];
+
+const runs = [];
+for (const theme of ["light", "dark"]) {
+  for (const width of [390, 820, 1440]) {
+    for (const brand of width === 1440 ? ["a", "b"] : ["a"]) {
+      runs.push({ theme, width, brand });
+    }
+  }
+}
+
+const browser = await chromium.launch();
+const findings = [];
+
+for (const run of runs) {
+  const context = await browser.newContext({
+    viewport: { width: run.width, height: run.width === 390 ? 844 : 960 },
+    reducedMotion: "reduce",
+    colorScheme: run.theme,
+  });
+  await context.addInitScript(
+    ({ theme, brand }) => {
+      localStorage.setItem("theme", theme);
+      localStorage.setItem("brand", brand);
+    },
+    run,
+  );
+
+  for (const [name, path] of screens) {
+    const page = await context.newPage();
+    await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.waitForSelector("main, header", { timeout: 30000 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(150);
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+
+    for (const violation of results.violations) {
+      findings.push({
+        screen: name,
+        theme: run.theme,
+        width: run.width,
+        brand: run.brand,
+        id: violation.id,
+        impact: violation.impact,
+        help: violation.help,
+        nodes: violation.nodes.length,
+        targets: violation.nodes.slice(0, 3).map((node) => node.target.join(" ")),
+        sample: violation.nodes[0]?.failureSummary?.replace(/\n/g, " ").slice(0, 320) ?? "",
+      });
+    }
+    await page.close();
+  }
+  await context.close();
+}
+
+await browser.close();
+
+await fs.mkdir("docs/a11y", { recursive: true });
+await fs.writeFile("docs/a11y/report.json", JSON.stringify(findings, null, 2));
+
+const byRule = new Map();
+for (const finding of findings) {
+  const key = `${finding.id} (${finding.impact})`;
+  const entry = byRule.get(key) ?? { count: 0, nodes: 0, screens: new Set(), help: finding.help };
+  entry.count += 1;
+  entry.nodes += finding.nodes;
+  entry.screens.add(`${finding.screen}/${finding.theme}/${finding.width}/${finding.brand}`);
+  byRule.set(key, entry);
+}
+
+console.log(`runs: ${runs.length * screens.length}, findings: ${findings.length}\n`);
+for (const [key, entry] of [...byRule.entries()].sort((a, b) => b[1].nodes - a[1].nodes)) {
+  console.log(`${key} — ${entry.count} page-hits, ${entry.nodes} nodes`);
+  console.log(`  ${entry.help}`);
+  const examples = [...entry.screens].slice(0, 4).join(", ");
+  console.log(`  e.g. ${examples}`);
+  const sample = findings.find((f) => `${f.id} (${f.impact})` === key);
+  if (sample) console.log(`  first: ${sample.sample}\n`);
+}

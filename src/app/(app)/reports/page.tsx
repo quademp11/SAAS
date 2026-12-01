@@ -160,7 +160,7 @@ export default function ReportsPage() {
                 Drill through
               </button>
             </div>
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="region" aria-label="Revenue by category">
               <table className="table">
                 <thead>
                   <tr>

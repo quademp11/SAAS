@@ -197,7 +197,7 @@ export default function InventoryPage() {
           />
         ) : (
           <>
-            <div className="table-wrap hidden sm:block">
+            <div className="table-wrap hidden sm:block" tabIndex={0} role="region" aria-label="Products">
               <table className="table">
                 <thead>
                   <tr>

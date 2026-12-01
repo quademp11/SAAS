@@ -16,7 +16,7 @@
 
   --ink: oklch(0.235 0.014 265);
   --ink-2: oklch(0.405 0.013 265);
-  --muted: oklch(0.552 0.012 265);
+  --muted: oklch(0.522 0.012 265);
 
   --accent: oklch(0.515 0.165 273);
   --accent-hover: oklch(0.462 0.17 273);
@@ -26,11 +26,11 @@
 
   --good: oklch(0.512 0.135 157);
   --good-soft: oklch(0.955 0.032 157);
-  --warn: oklch(0.63 0.128 70);
+  --warn: oklch(0.545 0.12 68);
   --warn-soft: oklch(0.965 0.05 84);
   --bad: oklch(0.555 0.19 25);
   --bad-soft: oklch(0.965 0.028 25);
-  --info: oklch(0.552 0.12 240);
+  --info: oklch(0.515 0.12 240);
   --info-soft: oklch(0.958 0.028 240);
   --teal: oklch(0.575 0.095 195);
 
@@ -108,7 +108,7 @@
 
   --ink: oklch(0.25 0.018 55);
   --ink-2: oklch(0.405 0.02 55);
-  --muted: oklch(0.532 0.018 60);
+  --muted: oklch(0.512 0.018 60);
 
   --accent: oklch(0.548 0.145 38);
   --accent-hover: oklch(0.492 0.15 38);
@@ -118,11 +118,11 @@
 
   --good: oklch(0.505 0.098 155);
   --good-soft: oklch(0.952 0.03 155);
-  --warn: oklch(0.655 0.115 74);
+  --warn: oklch(0.545 0.115 70);
   --warn-soft: oklch(0.964 0.045 84);
   --bad: oklch(0.545 0.17 25);
   --bad-soft: oklch(0.963 0.028 25);
-  --info: oklch(0.545 0.08 230);
+  --info: oklch(0.515 0.08 230);
   --info-soft: oklch(0.956 0.022 230);
   --teal: oklch(0.545 0.06 200);
 
@@ -416,6 +416,11 @@
 .btn-danger {
   background: var(--bad);
   color: oklch(0.99 0 0);
+}
+
+/* Dark-mode danger is a light red, so white text fails AA; use ink instead. */
+.dark .btn-danger {
+  color: oklch(0.18 0.03 22);
 }
 
 .btn-danger:hover {

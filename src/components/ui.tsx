@@ -495,7 +495,7 @@ export function Toaster() {
   return (
     <div aria-live="polite" aria-atomic="true">
       {items.map((item) => (
-        <div className="toast" key={item.id}>
+        <div className="toast" key={item.id} data-testid="toast">
           <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[var(--good-soft)] text-[var(--good)]">
             <Check className="h-3.5 w-3.5" aria-hidden />
           </span>

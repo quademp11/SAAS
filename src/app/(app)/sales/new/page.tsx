@@ -161,7 +161,7 @@ export default function NewSalePage() {
             <Check className="h-4 w-4" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] font-semibold text-ink">
+            <p className="text-[12.5px] font-semibold text-ink" data-testid="invoice-saved">
               Invoice INV-2026-0147 saved for {customer.name}
             </p>
             <p className="text-[11.5px] text-ink-2">
@@ -442,7 +442,9 @@ export default function NewSalePage() {
 
             <div className="flex items-baseline justify-between py-4">
               <span className="text-[12.5px] font-medium text-ink">Total</span>
-              <span className="tnum text-[24px] font-semibold tracking-[-0.03em] text-ink">{money(totals.total)}</span>
+              <span className="tnum text-[24px] font-semibold tracking-[-0.03em] text-ink" data-testid="invoice-total">
+                {money(totals.total)}
+              </span>
             </div>
 
             <div className="space-y-2.5 rounded-[11px] bg-[var(--surface-2)] p-3 text-[12px]">

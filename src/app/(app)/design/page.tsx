@@ -423,7 +423,7 @@ export default function DesignPage() {
             <SectionTitle title="Data table" hint="Sticky header · hairline rows · tabular money" />
             <Badge tone="neutral">Density: comfortable</Badge>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap" tabIndex={0} role="region" aria-label="Sample data table">
             <table className="table">
               <thead>
                 <tr>
@@ -557,7 +557,7 @@ export default function DesignPage() {
       <section className="mb-6">
         <Card>
           <SectionTitle title="What influenced what" hint="Inspiration only — no brand, copy or exact layout copied" />
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto" tabIndex={0} role="region" aria-label="Reference influence table">
             <table className="table">
               <thead>
                 <tr>
