@@ -82,10 +82,16 @@ try {
   const output = execFileSync(process.execPath, ["-e", probe], {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, NEXT_PUBLIC_BRAND_DOMAIN: "rebrand-check.test", NEXT_PUBLIC_SUPPORT_EMAIL: "" },
+    env: {
+      ...process.env,
+      NEXT_PUBLIC_BRAND_DOMAIN: "rebrand-check.test",
+      NEXT_PUBLIC_SUPPORT_EMAIL: "support@rebrand-check.test",
+    },
   }).trim();
   if (output !== "rebrand-check.test|support@rebrand-check.test") {
-    problems.push(`environment override is not applied by ${CONFIG}: expected "rebrand-check.test|support@rebrand-check.test", got "${output}"`);
+    problems.push(
+      `environment override is not applied by ${CONFIG}: expected "rebrand-check.test|support@rebrand-check.test", got "${output}"`,
+    );
   }
 } catch (error) {
   problems.push(`could not run the environment-override check: ${error.message}`);

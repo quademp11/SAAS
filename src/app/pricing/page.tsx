@@ -260,8 +260,12 @@ export default function PricingPage() {
             <span>{t("footer.copyright")}</span>
           </div>
           <div className="flex flex-wrap gap-4">
-            <span>Terms</span>
-            <span>Privacy</span>
+            <Link href="/terms" className="hover:text-ink">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-ink">
+              Privacy
+            </Link>
             <span>Refund policy</span>
             <a href={`mailto:${brand.supportEmail}`} className="hover:text-ink">
               {t("footer.support")}
