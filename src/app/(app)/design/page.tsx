@@ -166,6 +166,18 @@ export default function DesignPage() {
                   <dt>Support email</dt>
                   <dd className="text-ink-2">{brand.supportEmail} · placeholder</dd>
                 </div>
+                <div className="flex justify-between gap-3">
+                  <dt>Email sender</dt>
+                  <dd className="text-ink-2">{brand.emailFrom} · placeholder</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>Legal entity</dt>
+                  <dd className="text-ink-2">{brand.legalName} · placeholder</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>App URL</dt>
+                  <dd className="truncate text-ink-2">{brand.urls.app}</dd>
+                </div>
               </dl>
             </div>
           </Card>

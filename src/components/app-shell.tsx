@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { t } from "@/lib/brand";
+import { brand, t } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { business } from "@/lib/data";
 import { Avatar, Progress, Toaster } from "./ui";
@@ -34,7 +34,7 @@ export function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <span className="inline-flex shrink-0" style={{ width: size, height: size }} aria-hidden>
       <svg width={size} height={size} viewBox="0 0 28 28">
-        <rect width="28" height="28" rx="8" fill="var(--accent)" />
+        <rect width="28" height="28" rx="8" fill={brand.colors.accent} />
         <path d="M8.5 19.5v-6" stroke="white" strokeWidth="2.3" strokeLinecap="round" />
         <path d="M14 19.5v-10" stroke="white" strokeWidth="2.3" strokeLinecap="round" />
         <path d="M19.5 19.5v-3.5" stroke="white" strokeWidth="2.3" strokeLinecap="round" opacity="0.55" />

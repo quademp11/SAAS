@@ -32,6 +32,12 @@
 - **Name check, written up in `docs/design-notes.md` §2.7:** the Framer/Webflow “Growza” agency template, GrowZA in Johannesburg (`growza.co.za`), `growza.io` (performance agency), `growza24k.com` (Saudi agency) and the closest conflict, `growza.me` — a live Indian CRM/billing/udhaar product for small businesses. No accounting, invoicing or bookkeeping SaaS called exactly Growza was found. `growza.com` resolves to an unrelated personal site and `growza.app` to a “coming soon” page, so both are taken; ownership and price are unconfirmed. Trademark registers, app stores and social handles were not checked, and the “-za” reading as South Africa is recorded as a positioning risk.
 - **Screenshots** regenerated after the rename — 54 files in `docs/screenshots/`, all showing the new wordmark.
 
+### Brand config hardening, 2 December 2026
+
+- **One config, environment-backed:** `src/lib/brand.ts` holds the name, legal entity, tagline, logo placeholder, brand colour roles, domain, support address, email sender and the app / auth-callback / Paddle-webhook URLs. Domain, sender, callback and webhook values are read from environment variables (`.env.example`), so moving domains is a deploy change; `NEXT_PUBLIC_*` values are inlined at build time. The design-system brand card shows logo, domain, support address, email sender, legal entity and app URL from that config.
+- **The build fails on a hard-coded name:** `scripts/brand-guard.mjs` (`bun run test:brand`, also the first step of `bun run build`) imports the name from the config rather than repeating it, checks every rename-critical field is present, proves an environment override is applied, and scans every non-doc text file for the name. Verified in both directions: it passes on the repo and exits 1 with file and line when a probe file hard-codes the name.
+- **Checklist:** `docs/rebrand-checklist.md` covers the repository edit, domain and DNS, SPF/DKIM/DMARC, sender and aliases, OAuth/callback URLs, Paddle (statement descriptor, checkout domains, webhook secret), legal pages, PDF and email templates, favicon/logo/OG/PWA assets, app-store names later, and the cutover order. Items that do not exist yet in this prototype are marked **(later)**.
+
 ### Stack used for the prototype
 
 Next.js 15.5.29 (App Router), React 19.3.1, TypeScript 5.9.3, Tailwind CSS 4.3.5, lucide-react. Playwright 1.65.2 and @axe-core/playwright 4.14.1 are dev-only dependencies for screenshots, the audit and the flow test. No UI kit, no chart library — charts are hand-built SVG on the tokens.
