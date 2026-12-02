@@ -44,14 +44,14 @@ Next.js 15.5.29 (App Router), React 19.3.1, TypeScript 5.9.3, Tailwind CSS 4.3.5
 
 ### Not verified — read this before trusting the prototype
 
-- **Test coverage is narrow.** The E2E script asserts four flows in Chromium against a production build; there are no unit, component or visual-regression tests, no CI run, and it assumes a server already listening on `SHOT_BASE` (port 3100 by default).
+- **Test coverage is narrow.** The E2E script asserts four flows in Chromium against a production build; there are no unit, component or visual-regression tests, and it assumes a server already listening on `SHOT_BASE` (port 3100 by default). CI now runs it on every push.
 - **Accessibility is partly automated.** axe reports zero WCAG A/AA violations on the nine screens, and the keyboard pass (`test:keyboard`) checks focus order, rings and modal containment. What remains unverified: screen-reader phrasing (VoiceOver, NVDA), meaningful reading order, and `prefers-reduced-motion` (implemented but not exercised).
 - **Only Chromium was tested** (the Playwright Chromium build). No Safari, Firefox, iOS Safari or real Android device.
 - **Phone rendering was checked as emulated viewports**, not on a physical device.
 - **Not every screen was reviewed at every size/theme.** All eight screens plus `/design` were reviewed at 1440 light; dashboard, invoice, ledger, inventory, report, pricing and admin were reviewed at 390 light; dashboard, invoice, pricing and admin were reviewed in dark. The remaining 820 and dark variants exist but were not individually inspected.
 - **Interactions were not systematically clicked through.** The onboarding Continue and the screenshot states were exercised; sheets, dialogs, command palette, filters and the simulated payment were not each tested end to end.
 - **The Daftar alternative was not built** beyond Phase 0's comparison; only Nizam ships in the codebase. Its tokens, type pairing and mark remain documented in `docs/design-notes.md` §2.4 and §2.7.
-- **No CI run yet.** `.github/workflows/ci.yml` runs typecheck, build and the e2e test on every push, but it has not been observed green on GitHub.
+- **CI verified.** `.github/workflows/ci.yml` ran on the push and passed (run 46911237274: typecheck, build, e2e).
 - **No PDF, Excel or email output exists**; those buttons show toasts.
 - **No persistence**: refreshing resets state; onboarding does not create anything.
 
