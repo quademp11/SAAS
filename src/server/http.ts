@@ -1,0 +1,117 @@
+import { NextResponse } from "next/server";
+import type { Db } from "./db";
+import { AppError, ForbiddenError, UnauthenticatedError, ValidationError } from "./errors";
+import { sessionFromToken, type SessionUser } from "./auth/service";
+import { requireContext } from "./businesses";
+import type { Permission, PermissionContext } from "./rbac";
+
+export const SESSION_COOKIE = "session";
+
+export function json(data: unknown, status = 200): NextResponse {
+  return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
+}
+
+export function errorResponse(error: unknown): NextResponse {
+  if (error instanceof AppError) {
+    return json({ error: { code: error.code, message: error.message } }, error.status);
+  }
+  console.error("unhandled request error", error);
+  return json({ error: { code: "internal_error", message: "Something went wrong" } }, 500);
+}
+
+export async function readJson(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const body = (await request.json()) as unknown;
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      throw new ValidationError("Expected a JSON object");
+    }
+    return body as Record<string, unknown>;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new ValidationError("Expected a JSON body");
+  }
+}
+
+export function stringField(body: Record<string, unknown>, key: string): string {
+  const value = body[key];
+  if (typeof value !== "string" || value.trim() === "") throw new ValidationError(`${key} is required`);
+  return value.trim();
+}
+
+export function optionalString(body: Record<string, unknown>, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : undefined;
+}
+
+/**
+ * Mutations must come from our own origin (or a non-browser client that sends
+ * no Origin). The session cookie is SameSite=Lax as a second layer.
+ */
+export function assertSameOrigin(request: Request): void {
+  const origin = request.headers.get("origin");
+  if (!origin) return;
+  const requestUrl = new URL(request.url);
+  if (origin !== requestUrl.origin) {
+    throw new ForbiddenError("Cross-origin request refused");
+  }
+}
+
+export function sessionToken(request: Request): string | null {
+  const header = request.headers.get("cookie");
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE) return decodeURIComponent(rest.join("="));
+  }
+  return null;
+}
+
+export async function requireSession(db: Db, request: Request): Promise<SessionUser> {
+  const token = sessionToken(request);
+  if (!token) throw new UnauthenticatedError();
+  const session = await sessionFromToken(db, token);
+  if (!session) throw new UnauthenticatedError("Your session has expired; sign in again");
+  return session.user;
+}
+
+export async function requireBusiness(
+  db: Db,
+  request: Request,
+  businessId: string,
+  permission: Permission,
+): Promise<PermissionContext> {
+  const user = await requireSession(db, request);
+  return requireContext(db, user.id, businessId, permission);
+}
+
+export function setSessionCookie(response: NextResponse, token: string, expiresAt: Date): NextResponse {
+  response.cookies.set({
+    name: SESSION_COOKIE,
+    value: token,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: expiresAt,
+  });
+  return response;
+}
+
+export function clearSessionCookie(response: NextResponse): NextResponse {
+  response.cookies.set({
+    name: SESSION_COOKIE,
+    value: "",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
+  return response;
+}
+
+export function clientIp(request: Request): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]?.trim() ?? null;
+  return null;
+}

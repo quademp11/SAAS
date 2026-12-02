@@ -5,10 +5,23 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Fictional values on example.com: the production build gate requires all seven,
+# and must never fall back to a real domain.
+env:
+  NEXT_PUBLIC_BRAND_DOMAIN: ci.example.com
+  NEXT_PUBLIC_SUPPORT_EMAIL: support@example.com
+  NEXT_PUBLIC_EMAIL_FROM: no-reply@example.com
+  NEXT_PUBLIC_LEGAL_ENTITY: CI Test Company Ltd
+  NEXT_PUBLIC_APP_URL: https://ci.example.com
+  AUTH_CALLBACK_URL: https://ci.example.com/api/auth/callback
+  PADDLE_WEBHOOK_URL: https://ci.example.com/api/webhooks/paddle
+  DATABASE_URL: postgres://app_user@127.0.0.1:5432/ci
+  NODE_ENV: production
+
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +35,10 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
-      - name: Build
+      - name: Tests (money, RLS, permissions, journal, auth)
+        run: bun test
+
+      - name: Build (brand guard + production env gate + next build)
         run: bun run build
 
       - name: Install Chromium
@@ -42,6 +58,12 @@ jobs:
 
       - name: Click-through test
         run: SHOT_BASE=http://127.0.0.1:3100 bun run test:e2e
+
+      - name: Accessibility audit
+        run: SHOT_BASE=http://127.0.0.1:3100 bun run test:a11y
+
+      - name: Keyboard pass
+        run: SHOT_BASE=http://127.0.0.1:3100 bun run test:keyboard
 
       - name: Server log
         if: failure()

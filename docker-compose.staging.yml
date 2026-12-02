@@ -1,0 +1,72 @@
+# Staging stack. Copy to .env.staging (gitignored) and fill in the values.
+# Never put real secrets in this file or in git.
+#
+#   docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --build
+#
+# Paddle is sandbox only; no production keys belong here.
+
+name: saas-staging
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-saas_staging}
+      POSTGRES_USER: ${POSTGRES_USER:-saas_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.staging}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-saas_owner} -d ${POSTGRES_DB:-saas_staging}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    build: .
+    command: ["node", "scripts/migrate.mjs"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-saas_owner}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-saas_staging}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  bootstrap-role:
+    build: .
+    command: ["node", "scripts/bootstrap-role.mjs"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-saas_owner}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-saas_staging}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env.staging}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_BRAND_DOMAIN: ${NEXT_PUBLIC_BRAND_DOMAIN:?}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL:?}
+        NEXT_PUBLIC_EMAIL_FROM: ${NEXT_PUBLIC_EMAIL_FROM:?}
+        NEXT_PUBLIC_LEGAL_ENTITY: ${NEXT_PUBLIC_LEGAL_ENTITY:?}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?}
+        AUTH_CALLBACK_URL: ${AUTH_CALLBACK_URL:?}
+        PADDLE_WEBHOOK_URL: ${PADDLE_WEBHOOK_URL:?}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-saas_staging}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      AUTH_CALLBACK_URL: ${AUTH_CALLBACK_URL}
+      PADDLE_WEBHOOK_URL: ${PADDLE_WEBHOOK_URL}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      bootstrap-role:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  db-data:

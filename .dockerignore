@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.github
+.playwright-browsers
+docs
+coverage
+test-results
+playwright-report
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo

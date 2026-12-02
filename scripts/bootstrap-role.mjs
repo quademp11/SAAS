@@ -1,0 +1,53 @@
+/**
+ * Give the non-owner app role a password so the app can connect.
+ *
+ * Running the migration creates app_user as NOLOGIN with no password. Run this
+ * once per environment with the migrator DSN and the secret from the host's
+ * secret store:
+ *
+ *   DATABASE_URL=postgres://owner:...@host/db APP_DB_PASSWORD=... bun run db:bootstrap-role
+ *
+ * The password is passed as a bind parameter and never appears in the SQL text
+ * or the process arguments.
+ */
+
+import { Pool } from "pg";
+
+const url = process.env.DATABASE_URL?.trim();
+const password = process.env.APP_DB_PASSWORD;
+
+if (!url) {
+  console.error("DATABASE_URL is required (use the migrator role, not app_user).");
+  process.exit(1);
+}
+if (!password || password.length < 20) {
+  console.error("APP_DB_PASSWORD must be set to at least 20 characters.");
+  process.exit(1);
+}
+
+const pool = new Pool({ connectionString: url, max: 1 });
+
+try {
+  const client = await pool.connect();
+  try {
+    await client.query("select set_config('app.bootstrap_password', $1, false)", [password]);
+    await client.query(`
+      do $$
+      begin
+        execute format(
+          'alter role app_user with login password %L',
+          current_setting('app.bootstrap_password')
+        );
+      end
+      $$;
+    `);
+    console.log("app_user can now log in (RLS still applies: no bypass, no owner rights).");
+  } finally {
+    client.release();
+  }
+} catch (error) {
+  console.error(`role bootstrap failed: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  await pool.end();
+}

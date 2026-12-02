@@ -1,5 +1,55 @@
 # Progress
 
+## Phase 1a — foundation: tenancy, auth, permissions, audit, money and ledger
+
+**Date:** 2 December 2026
+**Status:** built and tested locally. **Not deployed to staging** — no host or database credentials were available, and Freebuff Sites cannot host a Node server with Postgres. Phase 1b has not started.
+
+### Two fixes first (commit `4b431cd`, separate from the phase)
+
+- **Brand environment is required in production.** All seven values (`NEXT_PUBLIC_BRAND_DOMAIN`, `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_EMAIL_FROM`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_LEGAL_ENTITY`, `AUTH_CALLBACK_URL`, `PADDLE_WEBHOOK_URL`) are checked by `scripts/env-check.mjs` during `bun run build` and again at startup by `src/server/env.ts`; a missing value fails with every missing name listed. Development falls back only to `example.com` placeholders. Nothing defaults to a real domain.
+- **Legal pages are marked draft while the entity is a placeholder.** `/terms` and `/privacy` show a visible "DRAFT, not for publication" notice whenever the legal entity is the placeholder, and a production build fails if the placeholder is still set (verified in both directions).
+
+### Shipped
+
+- **Schema and migrations.** `db/migrations/0001_foundation.sql` creates users, sessions, email tokens, businesses, memberships, audit log, accounts, number sequences, journal entries and lines, with checks, composite foreign keys and append-only triggers. `scripts/migrate.mjs` applies migrations in one transaction each and records them in `schema_migrations`; `scripts/bootstrap-role.mjs` gives the non-owner app role a password from a secret without putting it in SQL text.
+- **Forced row-level security.** The app connects as `app_user`: NOLOGIN until bootstrapped, `NOBYPASSRLS`, owns nothing. Every table has `ENABLE` **and** `FORCE ROW LEVEL SECURITY`, and every tenant policy is scoped `to app_user` on the transaction-local `app.business_id`. Identity lookups use narrow settings (`app.user_id`, `app.login_email`, `app.session_token_hash`, `app.email_token_hash`) rather than a bypass role. Posted financial rows and audit rows cannot be updated or deleted: the privilege is revoked and a trigger refuses the change for any role that has it.
+- **Tenancy and memberships.** `createBusiness` creates the business, the owner membership, a nine-account starter chart and the journal sequence in one transaction, then writes the audit row. `requireContext` resolves the caller's role from the database and returns 404 for non-members; the tenant id never comes from a request body.
+- **Auth.** Email/password with scrypt (`node:crypto`), email verification, password reset (revokes every session), opaque session tokens stored as SHA-256 hashes, optional TOTP 2FA (`node:crypto` HMAC, ±1 step), and logout. Cookies are `HttpOnly`, `SameSite=Lax`, `Secure` in production.
+- **Roles and permissions.** Six roles (owner, admin, manager, sales, accountant, viewer) over twelve permissions. Each route's required permission lives in one table (`ENDPOINT_POLICIES`), and two tests keep it honest: one scans every `route.ts` for exported handlers and fails if a handler has no policy; the other fails if a policy names a route that does not exist. A matrix test checks every role against every endpoint, and integration tests prove viewers cannot invite and non-members cannot see a business.
+- **Audit log.** Written in the same transaction as the change, with actor, action, entity, before and after. Append-only, tenant-scoped, readable by owner/admin/accountant.
+- **Money.** Integer minor units plus currency; exponents for 0-, 2- and 3-decimal currencies; half-up rounding away from zero; quantity × price, percentage discounts, largest-remainder discount allocation, and both tax-exclusive and tax-inclusive maths in one module (`src/domain/money.ts`). The inclusive path derives tax from the net so net + tax always equals the gross exactly.
+- **Double-entry ledger.** Posting validates balance in the service and again in a deferred database trigger at commit; lines carry their own currency; entry numbers are allocated per business; an idempotency key returns the original entry on replay (including the concurrent-retry race). Trial balance is debit-positive, sums to zero, and throws loudly if it does not. History is append-only; corrections are reversing entries.
+- **API.** `POST /api/auth/signup|login|logout|verify-email|password-reset/request|password-reset/confirm|2fa/setup|2fa/confirm`, `GET /api/auth/session`, `GET|POST /api/businesses`, `GET|POST .../members`, `PATCH .../members/:userId`, `GET .../audit`, `GET .../trial-balance`, `POST .../journal`. Mutations reject a foreign `Origin`. Responses are `no-store`.
+- **CI.** `.github/workflows/ci.yml` now runs typecheck, the test suite, the build (which includes the brand guard and the production env gate), then the click-through, axe accessibility and keyboard passes against a production server. Brand values in CI are fictional `example.com` values.
+- **Staging assets.** `Dockerfile` (Bun build, Node runtime, app runs as `app_user`), `docker-compose.staging.yml` (Postgres → migrate → bootstrap-role → app, app published on loopback only) and `docs/staging-runbook.md` with the post-deploy checks.
+
+### Checks actually run
+
+- `bun run typecheck` — pass.
+- `bun test` — **56 pass, 0 fail** across money (19), RLS (11), permissions (10), journal (8) and auth (8). The database tests run the real migration SQL against PGlite, as `app_user`, with RLS and triggers active.
+- `bun run build` — pass with the seven brand values set; 22 routes, including all 13 API handlers.
+- Production server smoke test — `/dashboard` 200; `/api/auth/session` without a cookie 401 `{"error":{"code":"unauthenticated"...}}`.
+- The brand guard and production environment gate ran as part of the build.
+
+### Not verified — read this before trusting Phase 1a
+
+- **Staging was not deployed.** No host, domain or database credentials were available, and Docker is not installed on this machine, so the image was never built and the compose stack never started. `docs/staging-runbook.md` is the prepared path.
+- **No test ran against a real Postgres server.** Every database test uses PGlite (the Postgres kernel compiled to WASM). The `pg` driver path was exercised only by importing it in the smoke test; no query went through it. Pooling, real `inet` parsing and server-side timezone behaviour are unconfirmed.
+- **Email delivery does not exist.** In production the verification and reset tokens are withheld and nothing sends them, so a real user cannot verify or reset yet.
+- **No UI for auth, tenancy or the ledger.** Phase 1a is API and database only; the screens are still the Phase 0 prototype.
+- **No rate limiting, lockout or CAPTCHA** on login, signup, reset or TOTP. Unlimited password and code guessing is possible.
+- **TOTP has no recovery codes and no replay cache** beyond the ±1 step window.
+- **Exports are untested because they do not exist.** Cross-tenant isolation is tested for direct reads, joins, search (`ILIKE`), updates, deletes and forged inserts, but there is no export feature yet to test.
+- **The a11y and keyboard scripts were not rerun for this commit** (no page markup changed); CI runs them.
+- **CI itself has not run for this commit yet** — the workflow was updated locally and will be exercised on push.
+- **No backups, TLS or log shipping** are configured in the compose file.
+
+### Next
+
+1. Deploy this commit to staging with `docs/staging-runbook.md` and run its post-deploy checks.
+2. Then Phase 1b, as scoped in `docs/saas-plan.md`.
+
 ## Phase 0 — design foundation and clickable prototype
 
 **Date:** 1 December 2026, updated 2 December 2026 (brand renamed to Growza)

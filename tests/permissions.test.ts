@@ -1,0 +1,152 @@
+import { describe, expect, test } from "bun:test";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { requireContext } from "../src/server/businesses";
+import { ForbiddenError, NotFoundError } from "../src/server/errors";
+import {
+  ENDPOINT_POLICIES,
+  ROLES,
+  ROLE_PERMISSIONS,
+  can,
+  policyFor,
+  type EndpointKey,
+  type Role,
+} from "../src/server/rbac";
+import { freshDatabase } from "./support/db";
+import { addMemberAsOwner, ownerWithBusiness, verifiedUser } from "./support/fixtures";
+
+const API_ROOT = path.join(process.cwd(), "src", "app", "api");
+
+async function routeFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await routeFiles(full)));
+    else if (entry.name === "route.ts") files.push(full);
+  }
+  return files;
+}
+
+function endpointKeyFor(file: string, method: string): string {
+  const relative = path.relative(API_ROOT, path.dirname(file)).split(path.sep).filter(Boolean);
+  const segments = relative.map((segment) =>
+    segment.startsWith("[") && segment.endsWith("]") ? `:${segment.slice(1, -1)}` : segment,
+  );
+  return `${method} /api/${segments.join("/")}`.replace(/\/$/, "");
+}
+
+async function declaredMethods(file: string): Promise<string[]> {
+  const source = await readFile(file, "utf8");
+  return [...source.matchAll(/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b/g)].map(
+    (match) => match[1]!,
+  );
+}
+
+describe("route coverage", () => {
+  test("every exported route handler has an entry in ENDPOINT_POLICIES", async () => {
+    const files = await routeFiles(API_ROOT);
+    expect(files.length).toBeGreaterThan(0);
+
+    const missing: string[] = [];
+    for (const file of files) {
+      for (const method of await declaredMethods(file)) {
+        const key = endpointKeyFor(file, method);
+        if (!(key in ENDPOINT_POLICIES)) missing.push(key);
+      }
+    }
+
+    expect(missing).toEqual([]);
+  });
+
+  test("no policy names a route that does not exist", async () => {
+    const files = await routeFiles(API_ROOT);
+    const declared = new Set<string>();
+    for (const file of files) {
+      for (const method of await declaredMethods(file)) declared.add(endpointKeyFor(file, method));
+    }
+
+    const known = Object.keys(ENDPOINT_POLICIES).filter((key) => !(key in Object.fromEntries([...declared].map((k) => [k, true]))));
+    expect(known).toEqual([]);
+  });
+});
+
+describe("role permission matrix", () => {
+  const endpoints = Object.keys(ENDPOINT_POLICIES) as EndpointKey[];
+
+  const allowedFor: Record<Role, EndpointKey[]> = {
+    owner: endpoints,
+    admin: endpoints,
+    manager: [
+      "GET /api/businesses/:businessId/members",
+      "GET /api/businesses/:businessId/trial-balance",
+      "POST /api/businesses/:businessId/journal",
+    ],
+    sales: ["GET /api/businesses/:businessId/members"],
+    accountant: [
+      "GET /api/businesses/:businessId/audit",
+      "GET /api/businesses/:businessId/trial-balance",
+    ],
+    viewer: [],
+  };
+
+  for (const role of ROLES) {
+    test(`${role} is allowed exactly the intended endpoints`, () => {
+      for (const endpoint of endpoints) {
+        const required = policyFor(endpoint);
+        const allowed = required === null ? true : can(role, required);
+        expect({ endpoint, allowed }).toEqual({
+          endpoint,
+          allowed: required === null || allowedFor[role].includes(endpoint),
+        });
+      }
+    });
+  }
+
+  test("only the owner can manage billing", () => {
+    expect(can("owner", "billing.manage")).toBe(true);
+    expect(can("admin", "billing.manage")).toBe(false);
+    for (const role of ROLES.filter((entry) => entry !== "owner")) {
+      expect(ROLE_PERMISSIONS[role]).not.toContain("billing.manage");
+    }
+  });
+});
+
+describe("enforcement against the database", () => {
+  test("a viewer cannot invite, and a non-member cannot even see the business", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Alpha Trading");
+    const viewer = await verifiedUser(db, "viewer@example.test");
+    await addMemberAsOwner(db, owner.ctx, viewer.email, "viewer");
+
+    await expect(
+      requireContext(db, viewer.userId, owner.businessId, "member.invite"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    const viewerContext = await requireContext(db, viewer.userId, owner.businessId, "business.read");
+    expect(viewerContext.role).toBe("viewer");
+    expect(viewerContext.businessId).toBe(owner.businessId);
+
+    const outsider = await verifiedUser(db, "outsider@example.test");
+    await expect(
+      requireContext(db, outsider.userId, owner.businessId, "business.read"),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("a sales role cannot read the ledger or post to it", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Bravo Retail");
+    const sales = await verifiedUser(db, "sales@example.test");
+    await addMemberAsOwner(db, owner.ctx, sales.email, "sales");
+
+    await expect(requireContext(db, sales.userId, owner.businessId, "ledger.post")).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(requireContext(db, sales.userId, owner.businessId, "ledger.read")).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    await expect(requireContext(db, sales.userId, owner.businessId, "member.read")).resolves.toMatchObject({
+      role: "sales",
+    });
+  });
+});
