@@ -5,6 +5,7 @@ import { ArrowRight, Check, ChevronDown, CreditCard, Download, Plus, ShieldCheck
 import { useState } from "react";
 import { BrandMark, Wordmark } from "@/components/app-shell";
 import { Badge, Button, Dialog, Field, Input, Segmented } from "@/components/ui";
+import { brand, t } from "@/lib/brand";
 import { plans } from "@/lib/data";
 import { cn } from "@/lib/cn";
 
@@ -256,13 +257,15 @@ export default function PricingPage() {
         <div className="mx-auto flex max-w-[1120px] flex-col items-start justify-between gap-4 text-[11px] text-muted sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
             <BrandMark size={20} />
-            <span>© 2026 · A prototype, not a live service.</span>
+            <span>{t("footer.copyright")}</span>
           </div>
           <div className="flex flex-wrap gap-4">
             <span>Terms</span>
             <span>Privacy</span>
             <span>Refund policy</span>
-            <a href="#faq" className="hover:text-ink">Support</a>
+            <a href={`mailto:${brand.supportEmail}`} className="hover:text-ink">
+              {t("footer.support")}
+            </a>
           </div>
         </div>
       </footer>

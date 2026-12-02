@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { t } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { business } from "@/lib/data";
 import { Avatar, Progress, Toaster } from "./ui";
@@ -44,7 +45,7 @@ export function BrandMark({ size = 28 }: { size?: number }) {
 
 export function Wordmark() {
   return (
-    <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Nizam</span>
+    <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">{t("brand.name")}</span>
   );
 }
 

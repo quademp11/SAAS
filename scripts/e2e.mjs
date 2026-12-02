@@ -90,7 +90,7 @@ await step("admin: edit a plan price and publish a new version", async () => {
   assert.equal(await monthly.inputValue(), "32");
 });
 
-/* ------------------------------------------ 4. switch theme and brand */
+/* ------------------------------------------------------- 4. switch theme */
 await step("preferences: dark theme applies and persists after reload", async () => {
   await page.goto(`${base}/dashboard`);
   await page.getByRole("button", { name: "Switch to dark theme" }).click();

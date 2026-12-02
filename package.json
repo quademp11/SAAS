@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "tsc --noEmit",
+    "screenshots": "bun scripts/screenshots.mjs",
     "test:e2e": "bun scripts/e2e.mjs",
     "test:a11y": "bun scripts/a11y.mjs",
     "test:keyboard": "bun scripts/keyboard.mjs"

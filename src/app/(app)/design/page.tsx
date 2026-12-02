@@ -31,6 +31,7 @@ import {
   Switch,
   toast,
 } from "@/components/ui";
+import { brand, t } from "@/lib/brand";
 import { monthLabels, paymentMix, revenueByMonth, expenseByMonth, salesSpark } from "@/lib/data";
 import { money } from "@/lib/money";
 
@@ -132,14 +133,15 @@ export default function DesignPage() {
                   <BrandMark size={34} />
                 </span>
                 <div>
-                  <h2 className="display text-[22px] font-semibold tracking-[-0.03em] text-ink">Nizam</h2>
-                  <p className="text-[11.5px] text-muted">Direction A · order, system · indigo + teal</p>
+                  <h2 className="display text-[22px] font-semibold tracking-[-0.03em] text-ink">{brand.name}</h2>
+                  <p className="text-[11.5px] text-muted">Direction A · working name · indigo + teal</p>
                 </div>
               </div>
               <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2">
                 Precise and modern. Inter everywhere, tabular money, cool greys, a single deep indigo accent with teal
                 for secondary series. The logo is two ledger rules that read as a rising bar pair.
               </p>
+              <p className="mt-2 text-[12.5px] font-medium text-ink">{t("brand.tagline")}</p>
               <div className="mt-3 flex items-center gap-2">
                 {["oklch(0.515 0.165 273)", "oklch(0.575 0.095 195)", "oklch(0.235 0.014 265)", "oklch(0.981 0.003 255)"].map(
                   (color) => (
@@ -151,6 +153,20 @@ export default function DesignPage() {
               <div className="mt-4 rounded-[10px] border border-line bg-[var(--surface-2)] px-3 py-2 text-[11px] text-muted">
                 Risk: familiar. The craft has to carry it.
               </div>
+              <dl className="mt-3 grid gap-1 text-[10.5px] text-muted">
+                <div className="flex justify-between gap-3">
+                  <dt>Logo</dt>
+                  <dd className="text-ink-2">{t("brand.logoPlaceholder")} · placeholder</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>Domain</dt>
+                  <dd className="text-ink-2">{brand.domain} · placeholder</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt>Support email</dt>
+                  <dd className="text-ink-2">{brand.supportEmail} · placeholder</dd>
+                </div>
+              </dl>
             </div>
           </Card>
 
@@ -158,8 +174,9 @@ export default function DesignPage() {
 
         </div>
         <p className="mt-2 text-[11px] text-muted">
-          Nizam is the chosen direction. Daftar was explored in Phase 0 and is recorded in docs/design-notes.md as the
-          alternative if the name or the indigo ever stop fitting.
+          {brand.name} is the chosen direction, shipping as a working name while domain and trademark checks run. Daftar
+          was explored in Phase 0 and is recorded in docs/design-notes.md as the alternative if the name or the indigo
+          ever stop fitting.
         </p>
       </section>
 

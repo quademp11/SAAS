@@ -591,7 +591,7 @@ Button, icon button, input, money input, quantity stepper, select, combobox (sea
 - A clickable Next.js prototype (mock data, no backend, no database) running locally and on a preview URL.
 - A `/design` page that shows every token and component in both themes, so the system can be reviewed as a system, not only through screens.
 - PNG screenshots: eight screens × 390/820/1440 × light/dark, plus the token sheet and a short motion note.
-- Two brand directions inside the token system: name, colour, type and logo concept, switchable in the running prototype.
+- Two brand directions inside the token system: name, colour, type and logo concept. Direction A ships; the comparison and the name check live in `docs/design-notes.md`.
 - A one-page `docs/design-notes.md`: why this type scale, why this density, what changed at each breakpoint, and which public reference influenced each decision.
 - **You approve or redirect. Then tokens and primitives freeze as v1 and feature work starts.** Design changes after approval stay inside the token system, which is why tokens come first.
 
@@ -601,14 +601,14 @@ Offered because the founder has no name or visual identity yet. Both live inside
 
 | | Direction A | Direction B |
 |---|---|---|
-| **Working name** | **Nizam** (order, system) | **Daftar** (ledger, notebook) |
+| **Working name** | **Growza** (working name) | **Daftar** (ledger, notebook) |
 | **Colour** | Deep indigo with a teal secondary; cool neutral greys; light and dark both feel "software" | Warm ink charcoal with a terracotta/amber accent; paper-warm neutrals; dark mode reads like a night ledger |
 | **Type** | Inter throughout, tight tracking on large numbers, tabular figures | Inter for UI, a light serif for page titles and the marketing headline only |
-| **Logo concept** | Two ledger rules forming a subtle "N" that doubles as a rising bar pair | A stitched-spine ledger block whose negative space forms a "D" |
+| **Logo concept** | Two ledger rules forming a rising bar pair | A stitched-spine ledger block whose negative space forms a "D" |
 | **Feels like** | Stripe/Linear: precise, calm, modern | Mercury/Notion: warm, trustworthy, quietly distinctive |
 | **Risk** | Familiar — easy to look like every other SaaS | A serif in a bookkeeping product must stay restrained or it reads like a blog |
 
-The prototype ships both, switchable from the top bar and the `/design` page, and records the choice as an ADR before Phase 1 theming freezes.
+Only Direction A ships; Direction B is recorded in `docs/design-notes.md` as the fallback. The choice is frozen as an ADR before Phase 1 theming.
 
 ---
 

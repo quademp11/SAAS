@@ -19,9 +19,7 @@ const screens = [
 const runs = [];
 for (const theme of ["light", "dark"]) {
   for (const width of [390, 820, 1440]) {
-    for (const brand of width === 1440 ? ["a", "b"] : ["a"]) {
-      runs.push({ theme, width, brand });
-    }
+    runs.push({ theme, width });
   }
 }
 
@@ -34,13 +32,7 @@ for (const run of runs) {
     reducedMotion: "reduce",
     colorScheme: run.theme,
   });
-  await context.addInitScript(
-    ({ theme, brand }) => {
-      localStorage.setItem("theme", theme);
-      localStorage.setItem("brand", brand);
-    },
-    run,
-  );
+  await context.addInitScript((theme) => localStorage.setItem("theme", theme), run.theme);
 
   for (const [name, path] of screens) {
     const page = await context.newPage();
@@ -58,7 +50,6 @@ for (const run of runs) {
         screen: name,
         theme: run.theme,
         width: run.width,
-        brand: run.brand,
         id: violation.id,
         impact: violation.impact,
         help: violation.help,
@@ -83,7 +74,7 @@ for (const finding of findings) {
   const entry = byRule.get(key) ?? { count: 0, nodes: 0, screens: new Set(), help: finding.help };
   entry.count += 1;
   entry.nodes += finding.nodes;
-  entry.screens.add(`${finding.screen}/${finding.theme}/${finding.width}/${finding.brand}`);
+  entry.screens.add(`${finding.screen}/${finding.theme}/${finding.width}`);
   byRule.set(key, entry);
 }
 

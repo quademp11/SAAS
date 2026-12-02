@@ -42,10 +42,7 @@ for (const theme of themes) {
       reducedMotion: "reduce",
       colorScheme: theme,
     });
-    await context.addInitScript((value) => {
-      localStorage.setItem("theme", value);
-      localStorage.setItem("brand", "a");
-    }, theme);
+    await context.addInitScript((value) => localStorage.setItem("theme", value), theme);
 
     for (const screen of screens) {
       if (only && screen.name !== only) continue;

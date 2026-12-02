@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { t } from "@/lib/brand";
 import "./globals.css";
 
 const inter = Inter({
@@ -9,9 +10,8 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Nizam — business management prototype",
-  description:
-    "Phase 0 design system and clickable prototype for an owner-first business management SaaS. Mock data only.",
+  title: t("meta.title"),
+  description: t("meta.description"),
 };
 
 export const viewport: Viewport = {
