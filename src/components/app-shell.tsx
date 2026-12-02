@@ -32,23 +32,11 @@ import { Avatar, Progress, Toaster } from "./ui";
 export function BrandMark({ size = 28 }: { size?: number }) {
   return (
     <span className="inline-flex shrink-0" style={{ width: size, height: size }} aria-hidden>
-      <svg className="mark-a" width={size} height={size} viewBox="0 0 28 28">
+      <svg width={size} height={size} viewBox="0 0 28 28">
         <rect width="28" height="28" rx="8" fill="var(--accent)" />
         <path d="M8.5 19.5v-6" stroke="white" strokeWidth="2.3" strokeLinecap="round" />
         <path d="M14 19.5v-10" stroke="white" strokeWidth="2.3" strokeLinecap="round" />
         <path d="M19.5 19.5v-3.5" stroke="white" strokeWidth="2.3" strokeLinecap="round" opacity="0.55" />
-      </svg>
-      <svg className="mark-b" width={size} height={size} viewBox="0 0 28 28">
-        <rect width="28" height="28" rx="8" fill="var(--accent)" />
-        <path
-          d="M8.6 8.8h8.1a2.9 2.9 0 0 1 2.9 2.9v9.5h-8.1a2.9 2.9 0 0 1-2.9-2.9V8.8Z"
-          fill="none"
-          stroke="white"
-          strokeWidth="1.9"
-          strokeLinejoin="round"
-        />
-        <path d="M12 8.8v12.4" stroke="white" strokeWidth="1.4" opacity="0.7" />
-        <path d="M15.4 13.2h2.4M15.4 16.4h2.4" stroke="white" strokeWidth="1.3" opacity="0.85" strokeLinecap="round" />
       </svg>
     </span>
   );
@@ -56,10 +44,7 @@ export function BrandMark({ size = 28 }: { size?: number }) {
 
 export function Wordmark() {
   return (
-    <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">
-      <span className="brand-word-a">Nizam</span>
-      <span className="brand-word-b">Daftar</span>
-    </span>
+    <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Nizam</span>
   );
 }
 
@@ -93,38 +78,6 @@ function ThemeToggle() {
   return (
     <button className="icon-btn" onClick={toggle} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>
       {mounted && dark ? <Sun /> : <Moon />}
-    </button>
-  );
-}
-
-function BrandToggle() {
-  const [brand, setBrand] = useState<"a" | "b">("a");
-
-  useEffect(() => {
-    const current = document.documentElement.dataset.brand;
-    if (current === "b") setBrand("b");
-  }, []);
-
-  const toggle = () => {
-    const next = brand === "a" ? "b" : "a";
-    setBrand(next);
-    document.documentElement.dataset.brand = next;
-    try {
-      localStorage.setItem("brand", next);
-    } catch {
-      /* private mode */
-    }
-  };
-
-  return (
-    <button
-      className="hidden h-[26px] items-center gap-1 rounded-full border border-line bg-[var(--surface-2)] px-2 text-[10.5px] font-semibold text-muted transition-colors hover:text-ink xl:inline-flex"
-      onClick={toggle}
-      aria-label={`${brand === "a" ? "Nizam" : "Daftar"} — switch brand direction`}
-      title="Switch brand direction"
-    >
-      <Sparkles className="h-3 w-3" aria-hidden />
-      {brand === "a" ? "Nizam" : "Daftar"}
     </button>
   );
 }
@@ -468,7 +421,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button className="icon-btn lg:hidden" onClick={() => setPaletteOpen(true)} aria-label="Search">
               <Search />
             </button>
-            <BrandToggle />
             <ThemeToggle />
             <button className="icon-btn relative" aria-label="Notifications">
               <Bell />

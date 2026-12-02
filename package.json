@@ -8,7 +8,8 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "typecheck": "tsc --noEmit",
     "test:e2e": "bun scripts/e2e.mjs",
-    "test:a11y": "bun scripts/a11y.mjs"
+    "test:a11y": "bun scripts/a11y.mjs",
+    "test:keyboard": "bun scripts/keyboard.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",

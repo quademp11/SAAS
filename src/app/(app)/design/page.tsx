@@ -8,7 +8,6 @@ import {
   Info,
   Package,
   Plus,
-  Sparkles,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -113,21 +112,18 @@ export default function DesignPage() {
       <PageHeader
         eyebrow="Phase 0 · design foundation"
         title="Design system"
-        subtitle="One token layer, two brand directions, and every primitive the eight prototype screens use. Switch theme and brand from the top bar — both are first-class."
+        subtitle="One token layer and every primitive the eight prototype screens use. One brand ships in the product; the alternative direction is kept in docs/design-notes.md."
         actions={
           <>
             <Button icon={Download} onClick={() => toast("Token sheet exports as JSON")}>
               Export tokens
-            </Button>
-            <Button variant="primary" icon={Sparkles} onClick={() => toast("Brand A is a placeholder — pick one after review")}>
-              Brand directions
             </Button>
           </>
         }
       />
 
       <section className="mb-6">
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid max-w-[640px] gap-4">
           <Card className="relative overflow-hidden">
             <div className="absolute inset-x-0 top-0 h-24 bg-[linear-gradient(120deg,oklch(0.52_0.165_273),oklch(0.62_0.1_195))] opacity-90" />
             <div className="relative mt-10">
@@ -158,57 +154,12 @@ export default function DesignPage() {
             </div>
           </Card>
 
-          <Card className="relative overflow-hidden">
-            <div className="absolute inset-x-0 top-0 h-24 bg-[linear-gradient(120deg,oklch(0.548_0.145_38),oklch(0.74_0.12_76))] opacity-90" />
-            <div className="relative mt-10">
-              <div className="flex items-center gap-3">
-                <span className="inline-flex rounded-[10px] bg-[var(--surface)] p-2 shadow-[var(--shadow-2)]">
-                  <span className="inline-flex" style={{ width: 34, height: 34 }}>
-                    <svg width="34" height="34" viewBox="0 0 28 28" aria-hidden>
-                      <rect width="28" height="28" rx="8" fill="oklch(0.548 0.145 38)" />
-                      <path
-                        d="M8.6 8.8h8.1a2.9 2.9 0 0 1 2.9 2.9v9.5h-8.1a2.9 2.9 0 0 1-2.9-2.9V8.8Z"
-                        fill="none"
-                        stroke="white"
-                        strokeWidth="1.9"
-                        strokeLinejoin="round"
-                      />
-                      <path d="M12 8.8v12.4" stroke="white" strokeWidth="1.4" opacity="0.7" />
-                      <path d="M15.4 13.2h2.4M15.4 16.4h2.4" stroke="white" strokeWidth="1.3" opacity="0.85" strokeLinecap="round" />
-                    </svg>
-                  </span>
-                </span>
-                <div>
-                  <h2
-                    className="display text-[24px] font-normal tracking-[-0.012em] text-ink"
-                    style={{ fontFamily: "var(--font-serif)" }}
-                  >
-                    Daftar
-                  </h2>
-                  <p className="text-[11.5px] text-muted">Direction B · ledger, notebook · terracotta + warm ink</p>
-                </div>
-              </div>
-              <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2">
-                Warm and trustworthy. Inter for the interface, Instrument Serif for page titles and the marketing
-                headline only. Paper-warm neutrals, terracotta accent, a stitched-spine ledger mark.
-              </p>
-              <div className="mt-3 flex items-center gap-2">
-                {["oklch(0.548 0.145 38)", "oklch(0.735 0.12 76)", "oklch(0.25 0.018 55)", "oklch(0.973 0.007 85)"].map(
-                  (color) => (
-                    <span key={color} className="h-7 w-7 rounded-full border border-line" style={{ background: color }} />
-                  ),
-                )}
-                <span className="ms-auto text-[10.5px] text-muted">Notion · Mercury influence</span>
-              </div>
-              <div className="mt-4 rounded-[10px] rounded-[10px] border border-line bg-[var(--surface-2)] px-3 py-2 text-[11px] text-muted">
-                Risk: a serif must stay restrained, or the product reads like a blog.
-              </div>
-            </div>
-          </Card>
+
+
         </div>
         <p className="mt-2 text-[11px] text-muted">
-          Both directions use the same layout and components; only colour, display type and the mark change. Use the
-          Nizam/Daftar chip in the top bar to compare.
+          Nizam is the chosen direction. Daftar was explored in Phase 0 and is recorded in docs/design-notes.md as the
+          alternative if the name or the indigo ever stop fitting.
         </p>
       </section>
 

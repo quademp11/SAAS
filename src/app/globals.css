@@ -97,78 +97,7 @@
   --grid: oklch(0.278 0.012 265);
 }
 
-/* Brand B — warm ink and terracotta, serif display. */
-[data-brand="b"] {
-  --bg: oklch(0.973 0.007 85);
-  --surface: oklch(0.995 0.004 85);
-  --surface-2: oklch(0.961 0.009 82);
-  --surface-3: oklch(0.943 0.011 82);
-  --line: oklch(0.911 0.012 82);
-  --line-strong: oklch(0.845 0.018 82);
 
-  --ink: oklch(0.25 0.018 55);
-  --ink-2: oklch(0.405 0.02 55);
-  --muted: oklch(0.512 0.018 60);
-
-  --accent: oklch(0.548 0.145 38);
-  --accent-hover: oklch(0.492 0.15 38);
-  --accent-ink: oklch(0.99 0.004 85);
-  --accent-soft: oklch(0.953 0.032 45);
-  --accent-soft-ink: oklch(0.44 0.13 38);
-
-  --good: oklch(0.505 0.098 155);
-  --good-soft: oklch(0.952 0.03 155);
-  --warn: oklch(0.545 0.115 70);
-  --warn-soft: oklch(0.964 0.045 84);
-  --bad: oklch(0.545 0.17 25);
-  --bad-soft: oklch(0.963 0.028 25);
-  --info: oklch(0.515 0.08 230);
-  --info-soft: oklch(0.956 0.022 230);
-  --teal: oklch(0.545 0.06 200);
-
-  --chart-1: oklch(0.548 0.145 38);
-  --chart-2: oklch(0.56 0.06 200);
-  --chart-3: oklch(0.735 0.12 76);
-  --chart-4: oklch(0.56 0.09 340);
-  --chart-5: oklch(0.55 0.02 65);
-
-  --font-heading: var(--font-serif), Georgia, "Times New Roman", serif;
-}
-
-[data-brand="b"].dark {
-  --bg: oklch(0.183 0.012 60);
-  --surface: oklch(0.213 0.014 60);
-  --surface-2: oklch(0.244 0.016 60);
-  --surface-3: oklch(0.274 0.018 60);
-  --line: oklch(0.308 0.018 60);
-  --line-strong: oklch(0.392 0.02 60);
-
-  --ink: oklch(0.955 0.008 85);
-  --ink-2: oklch(0.82 0.012 85);
-  --muted: oklch(0.672 0.014 70);
-
-  --accent: oklch(0.72 0.128 42);
-  --accent-hover: oklch(0.78 0.115 42);
-  --accent-ink: oklch(0.225 0.03 42);
-  --accent-soft: oklch(0.3 0.052 42);
-  --accent-soft-ink: oklch(0.87 0.07 45);
-
-  --good: oklch(0.73 0.1 152);
-  --good-soft: oklch(0.272 0.04 152);
-  --warn: oklch(0.8 0.11 78);
-  --warn-soft: oklch(0.3 0.045 78);
-  --bad: oklch(0.7 0.15 25);
-  --bad-soft: oklch(0.29 0.055 25);
-  --info: oklch(0.72 0.07 230);
-  --info-soft: oklch(0.278 0.035 230);
-  --teal: oklch(0.7 0.06 200);
-
-  --chart-1: oklch(0.72 0.128 42);
-  --chart-2: oklch(0.7 0.06 200);
-  --chart-3: oklch(0.81 0.11 82);
-  --chart-4: oklch(0.7 0.105 340);
-  --chart-5: oklch(0.72 0.015 65);
-}
 
 /* ---------------------------------------------------------------- theme map */
 
@@ -287,10 +216,6 @@
   letter-spacing: -0.028em;
 }
 
-[data-brand="b"] .display {
-  letter-spacing: -0.012em;
-  font-weight: 400;
-}
 
 .eyebrow {
   font-size: 11.5px;
@@ -915,23 +840,6 @@
 
 .rise {
   animation: rise 240ms var(--ease) both;
-}
-
-/* brand swap ------------------------------------------------------- */
-
-.brand-word-b,
-.mark-b {
-  display: none;
-}
-
-[data-brand="b"] .brand-word-a,
-[data-brand="b"] .mark-a {
-  display: none;
-}
-
-[data-brand="b"] .brand-word-b,
-[data-brand="b"] .mark-b {
-  display: block;
 }
 
 /* misc ------------------------------------------------------------- */

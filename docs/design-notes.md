@@ -14,11 +14,12 @@ bun run dev            # http://127.0.0.1:3000
 ```
 
 - `/dashboard`, `/sales/new`, `/customers/c-1042`, `/inventory`, `/reports`, `/onboarding`, `/pricing`, `/admin/plans`
-- `/design` — every token and primitive, both brand directions, the reference notes
-- Theme toggle (sun/moon) and brand toggle (Nizam/Daftar chip) live in the top bar; both persist in `localStorage`
+- `/design` — every token and primitive, the chosen brand, the reference notes
+- Theme toggle (sun/moon) lives in the top bar and persists in `localStorage`. The brand toggle was removed once Nizam was chosen (see §2.7).
 - `bun run screenshots` regenerates `docs/screenshots/` (needs `PLAYWRIGHT_BROWSERS_PATH=./.playwright-browsers` after `bun x playwright install chromium`)
 - `bun run test:a11y` runs the axe audit against a running server and writes `docs/a11y/report.json`
-- `bun run test:e2e` runs the 10-step click-through test against a running server
+- `bun run test:e2e` runs the 9-step click-through test against a running server
+- `bun run test:keyboard` tabs through every screen and reports focus order, rings and modal containment
 
 Everything on screen is mock data in `src/lib/data.ts` and `src/lib/money.ts`. Nothing is saved.
 
@@ -42,11 +43,11 @@ The invoice composer keeps a single large total, a paid amount and a balance in 
 
 Zoho Books and QuickBooks assume the reader knows what a control account is. Here: “Money owed to you”, “Goes to the udhaar ledger”, “Paid in full”, “This needs internet”, “Expired means read-only, not locked out”. Accounting terms appear only in the report footnote (“cash basis, not accrual”) where an accountant needs them. That is the Zoho/QuickBooks lesson used as a negative reference.
 
-### 2.4 Two brand directions, one skeleton
+### 2.4 The chosen direction, and the one left in docs
 
-Both directions share every layout and component. Only colour, display type and the logo mark change:
+**Nizam ships.** Daftar was built and compared during Phase 0, then removed from the product UI; its tokens, type pairing and mark are recorded here in case the name or the indigo ever stop fitting. Both directions shared every layout and component — only colour, display type and the logo mark differed:
 
-| | Nizam (A) | Daftar (B) |
+| | Nizam (chosen) | Daftar (alternative) |
 |---|---|---|
 | Accent | Deep indigo `oklch(0.515 0.165 273)` | Terracotta `oklch(0.548 0.145 38)` |
 | Neutrals | Cool grey | Paper-warm |
@@ -54,7 +55,7 @@ Both directions share every layout and component. Only colour, display type and 
 | Mark | Two ledger rules forming a rising bar pair | Stitched-spine ledger block |
 | Feels like | Stripe · Linear · Vercel | Notion · Mercury |
 
-Nizam is the safer, more “software” choice. Daftar is warmer and more memorable but risks reading editorial if the serif creeps into card titles — it is deliberately limited to `h1` and the marketing headline.
+Nizam was chosen because it reads as software rather than editorial, and because the indigo/teal pairing carries the finance cues without the warm, retail-shop feel of Daftar. The risk is that it is familiar — the craft has to carry it. Daftar stays a documented fallback: it is warmer and more memorable, but its serif must stay limited to `h1` and the marketing headline or the product reads like a blog.
 
 ### 2.5 Motion is felt, not watched
 
@@ -69,14 +70,33 @@ Nizam is the safer, more “software” choice. Daftar is warmer and more memora
 - Tables use real `<table>` semantics; the mobile version is a list of readable rows rather than a squeezed table
 - `<html lang="en">`, skip link, labelled inputs, `aria-live` on toasts
 
-**Measured:** axe-core 4.14 over all nine screens in both themes at 390/820/1440, plus both brands at 1440 — 72 runs, **zero WCAG 2.0/2.1/2.2 A/AA violations**, report in `docs/a11y/report.json`. The first pass found real failures, fixed in the tokens rather than muted: warning amber `0.63 → 0.545` and info blue `0.552 → 0.515` in light, muted grey `0.552 → 0.522` (it was 4.44:1), Brand B muted/info darkened to match, and dark-mode danger buttons now use dark ink on their light red instead of white. Two aria-labels were rewritten to contain their visible text, and scrollable table wrappers became keyboard-focusable. What axe cannot judge — focus order, reading order, screen-reader phrasing — is still unverified.
+**Measured:** axe-core 4.14 over all nine screens in both themes at 390/820/1440 — 54 runs, **zero WCAG 2.0/2.1/2.2 A/AA violations**, report in `docs/a11y/report.json` (the second brand was removed from the UI, so no Brand B runs remain). A separate keyboard pass (`bun run test:keyboard`) tabs through every screen: 0 flags across 9 screens, all 278 stops carry a visible 2 px focus ring, modal focus stays contained and Escape returns focus to the trigger. The earlier 72-run figure in PROGRESS belongs to the two-brand build.
+
+What axe cannot judge — whether the focus order is meaningful, reading order, and screen-reader phrasing — is still unverified, as is the actual behaviour of `prefers-reduced-motion`.
+
+---
+
+## 2.7 Name availability — checked 1 December 2026
+
+Chosen name: **Nizam**. Domain and trademark findings (web search only, no formal search):
+
+- `nizam.com` resolves to a parked page whose only text is a CCPA “Do Not Sell or Share My Personal Information” line, so it appears taken. Registrar, expiry and any asking price were **not** verified — no WHOIS lookup was available here.
+- `nizam.co` — Nizam, a US donation/fundraising platform (2–10 employees).
+- `nizamco.com` — “Nizam”, a community/HOA management platform.
+- `nizam.ma` — a Moroccan SME sales, stock and invoicing SaaS in French, Arabic and English (Casablanca) — same product category.
+- `yournizam.com` — invoicing, payroll, inventory, POS and hotel software with explicit UAE and Saudi e-invoicing pages. **Closest conflict: same category and the same market.**
+- `nizam-erp.com` — a Saudi construction ERP (OriginLogic).
+- UK Companies House lists NIZAM LIMITED (04490479, health activities) and NIZAM INDIAN RESTAURANT LIMITED (04977071).
+- The alternative, **Daftar**, is also taken: `daftar.com` is an active coworking-space marketplace in Delhi NCR, though outside this category.
+
+**Not verified:** trademark registers (UAE Ministry of Economy, UKIPO, USPTO, EUIPO), app-store names, social handles, common-law/prior-use rights, whether any of these would oppose, and whether `nizam.com` is actually for sale. **Recommendation:** treat “Nizam” as a working name and run a formal trademark search, then settle on a distinctive name before Paddle onboarding, invoicing or buying a domain.
 
 ---
 
 ## 3. Tokens
 
 - **Colour:** OKLCH ramps, semantic aliases only (`--bg`, `--surface`, `--surface-2`, `--line`, `--ink`, `--ink-2`, `--muted`, `--accent`, `--accent-soft`, `--good`, `--warn`, `--bad`, `--info`). Light and dark are separate token sets with the same names, so no component knows which theme is active.
-- **Type:** Inter variable for everything; Instrument Serif only for Brand B display. Scale 10.5 / 11.5 / 12.5 / 13.5 / 14 / 19 / 22 / 26 / 30 / 38 / 54. Negative tracking above 18 px.
+- **Type:** Inter variable for everything. Instrument Serif was only used for the discarded Daftar alternative and is no longer shipped. Scale 10.5 / 11.5 / 12.5 / 13.5 / 14 / 19 / 22 / 26 / 30 / 38 / 54. Negative tracking above 18 px.
 - **Spacing:** 4 px base, used at 4/6/8/10/12/14/16/20/24/32/40.
 - **Radius:** inputs 10, cards 16, sheets 20, pills 999.
 - **Depth:** three shadow levels, all low-opacity and layered; the hairline border is the primary separator. In dark mode shadows get stronger but the border still does the work.
@@ -111,7 +131,7 @@ Nizam is the safer, more “software” choice. Daftar is warmer and more memora
 | **Vyapar** | Invoice speed and very large totals | Dated gradients, cluttered toolbar |
 | **Khatabook** | Balance-first udhaar conversation, plain reminder language | Consumer illustration style, red brand |
 
-No logo, wordmark, copy, illustration or exact layout was copied. The two names (Nizam, Daftar) and marks are original placeholders.
+No logo, wordmark, copy, illustration or exact layout was copied. The Nizam mark is original; Daftar was explored and discarded.
 
 ---
 
@@ -129,7 +149,7 @@ No logo, wordmark, copy, illustration or exact layout was copied. The two names 
 
 ## 6. Questions for the look review
 
-1. **Brand:** Nizam (indigo, Inter) or Daftar (terracotta, serif titles)?
+1. **Brand:** decided — Nizam. Revisit only if the name check in §2.7 forces a rename.
 2. **Density:** is the dashboard too dense, about right, or too airy for a 9pm phone session?
 3. **Money hierarchy:** is the invoice total large enough, and is the paid/balance block in the right place?
 4. **Phone navigation:** five bottom tabs (Home, Sell, Stock, Reports, More) or four plus a floating “New sale”?

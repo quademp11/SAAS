@@ -10,10 +10,12 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { cn } from "@/lib/cn";
 
@@ -374,6 +376,79 @@ export function EmptyState({
 
 /* -------------------------------------------------------------- overlays */
 
+function focusableIn(panel: HTMLElement | null) {
+  if (!panel) return [];
+  return Array.from(
+    panel.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => element.offsetParent !== null);
+}
+
+/** Focus the panel on open, keep Tab inside it, close on Escape and restore focus on close. */
+function useDialogFocus(open: boolean, onClose: () => void, panelRef: RefObject<HTMLDivElement | null>) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const lastTargetRef = useRef<HTMLElement | null>(null);
+
+  // Remember the control that opened the dialog: by the time the dialog mounts,
+  // an autoFocus inside it has already moved document.activeElement.
+  useEffect(() => {
+    const remember = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && !target.closest('[role="dialog"]')) {
+        lastTargetRef.current = target;
+      }
+    };
+    document.addEventListener("pointerdown", remember, true);
+    document.addEventListener("keydown", remember, true);
+    return () => {
+      document.removeEventListener("pointerdown", remember, true);
+      document.removeEventListener("keydown", remember, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const remembered = lastTargetRef.current;
+    const previous = (
+      remembered?.isConnected ? remembered : document.activeElement
+    ) as HTMLElement | null;
+    const panel = panelRef.current;
+
+    if (panel && !panel.contains(document.activeElement)) {
+      (focusableIn(panel)[0] ?? panel).focus();
+    }
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusableIn(panelRef.current);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+      previous?.focus?.();
+    };
+  }, [open, panelRef]);
+}
+
 export function Sheet({
   open,
   onClose,
@@ -389,25 +464,15 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, onClose, panelRef);
 
   if (!open) return null;
 
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={panelRef}>
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
             <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
@@ -437,25 +502,23 @@ export function Dialog({
   label: string;
   width?: number;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [open, onClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(open, onClose, panelRef);
 
   if (!open) return null;
 
   return (
     <>
       <div className="overlay" onClick={onClose} />
-      <div className="dialog" role="dialog" aria-modal="true" aria-label={label} style={{ maxWidth: width }}>
+      <div
+        className="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        style={{ maxWidth: width }}
+        tabIndex={-1}
+        ref={panelRef}
+      >
         {children}
       </div>
     </>

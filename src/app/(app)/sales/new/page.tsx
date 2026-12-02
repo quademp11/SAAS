@@ -326,7 +326,7 @@ export default function NewSalePage() {
                                 discountPct: Math.min(100, Math.max(0, Number(event.target.value) || 0)),
                               })
                             }
-                            className="tnum h-7 w-12 rounded-[6px] border border-transparent bg-transparent px-1 text-end text-[12px] text-ink hover:border-line focus:border-[var(--accent)] focus:bg-[var(--surface)] focus:outline-none"
+                            className="tnum h-7 w-12 rounded-[6px] border border-transparent bg-transparent px-1 text-end text-[12px] text-ink hover:border-line focus:border-[var(--accent)] focus:bg-[var(--surface)]"
                             aria-label={`${line.name} discount percent`}
                           />
                         </td>

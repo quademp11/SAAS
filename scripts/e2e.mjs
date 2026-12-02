@@ -100,20 +100,6 @@ await step("preferences: dark theme applies and persists after reload", async ()
   assert.ok(await page.evaluate(() => document.documentElement.classList.contains("dark")));
 });
 
-await step("preferences: Daftar brand applies and persists after reload", async () => {
-  const brandButton = page.getByRole("button", { name: /switch brand direction/ });
-  await brandButton.click();
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.brand), "b");
-  assert.equal(norm(await brandButton.textContent()), "Daftar");
-  assert.match((await brandButton.getAttribute("aria-label")) ?? "", /^Daftar/);
-  await page.reload();
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.brand), "b");
-  assert.match(
-    (await page.getByRole("button", { name: /switch brand direction/ }).getAttribute("aria-label")) ?? "",
-    /^Daftar/,
-  );
-});
-
 await browser.close();
 
 console.log(`\n${results.length - failed}/${results.length} steps passed`);
