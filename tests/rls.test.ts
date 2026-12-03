@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { withTenant, type Db } from "../src/server/db";
 import { postEntry } from "../src/server/ledger";
 import type { PermissionContext } from "../src/server/rbac";
-import { freshDatabase, type TestDatabase } from "./support/db";
+import { freshDatabase, realPostgres, type TestDatabase } from "./support/db";
 import { accountByCode, accountsFor, ownerWithBusiness } from "./support/fixtures";
 
 let suite: TestDatabase;
@@ -192,5 +192,119 @@ describe("cross-tenant reads and writes", () => {
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.every((row) => row.business_id === alpha.businessId)).toBe(true);
     });
+  });
+
+  test("a forged business_id on a journal line is refused", async () => {
+    const attempt = db.transaction(async (tx) => {
+      await tx.query("select set_config('app.business_id', $1, true)", [alpha.businessId]);
+      await tx.query("select set_config('app.user_id', $1, true)", [alpha.userId]);
+      await tx.query(
+        `insert into journal_lines (business_id, entry_id, account_id, debit_minor, credit_minor, currency)
+         values ($1, gen_random_uuid(), gen_random_uuid(), 1, 0, 'AED')`,
+        [beta.businessId],
+      );
+    });
+    // Either the RLS WITH CHECK or the composite foreign key stops it; both
+    // abort the transaction, so this needs its own.
+    await expect(attempt).rejects.toThrow(/row-level security|violates foreign key/i);
+  });
+
+  test("a cross-tenant delete of memberships affects zero rows", async () => {
+    await withTenant(db, alpha.ctx, async (tx) => {
+      const deleted = await tx.query(
+        `delete from memberships where business_id = $1 returning user_id`,
+        [beta.businessId],
+      );
+      expect(deleted).toHaveLength(0);
+    });
+
+    await withTenant(db, beta.ctx, async (tx) => {
+      const members = await tx.query(`select user_id from memberships`);
+      expect(members).toHaveLength(1);
+    });
+  });
+});
+
+/*
+ * Real concurrency is impossible on PGlite (a single in-process engine), so
+ * these run only when TEST_DATABASE_URL points at a real server.
+ */
+describe("concurrent idempotent posting (real Postgres only)", () => {
+  test.skipIf(!realPostgres)("eight parallel retries of one intent post one entry", async () => {
+    const { db: fresh } = await freshDatabase();
+    const owner = await ownerWithBusiness(fresh, "Concurrent Trading");
+    const accounts = await accountsFor(fresh, owner.ctx);
+
+    const lines = [
+      { accountId: accountByCode(accounts, "1000"), debitMinor: 125050n, creditMinor: 0n },
+      { accountId: accountByCode(accounts, "4000"), debitMinor: 0n, creditMinor: 125050n },
+    ];
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        postEntry(fresh, owner.ctx, {
+          entryDate: "2026-12-01",
+          memo: "Card sale, retried",
+          idempotencyKey: "checkout-0001",
+          lines,
+        }),
+      ),
+    );
+
+    expect(new Set(results.map((result) => result.id)).size).toBe(1);
+    expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+
+    const stored = await withTenant(fresh, owner.ctx, async (tx) =>
+      tx.query<{ id: string }>(`select id from journal_entries where idempotency_key = 'checkout-0001'`),
+    );
+    expect(stored).toHaveLength(1);
+
+    const sequence = await withTenant(fresh, owner.ctx, async (tx) =>
+      tx.query<{ entry_no: string }>(`select entry_no::text from journal_entries`),
+    );
+    expect(sequence.map((row) => row.entry_no)).toEqual(["1"]);
+  });
+
+  test.skipIf(!realPostgres)("parallel distinct postings all commit and balance", async () => {
+    const { db: fresh } = await freshDatabase();
+    const owner = await ownerWithBusiness(fresh, "Parallel Ledger");
+    const accounts = await accountsFor(fresh, owner.ctx);
+
+    await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        postEntry(fresh, owner.ctx, {
+          entryDate: "2026-12-02",
+          memo: `Sale ${index}`,
+          idempotencyKey: `sale-${index}`,
+          lines: [
+            { accountId: accountByCode(accounts, "1000"), debitMinor: 1000n, creditMinor: 0n },
+            { accountId: accountByCode(accounts, "4000"), debitMinor: 0n, creditMinor: 1000n },
+          ],
+        }),
+      ),
+    );
+
+    const rows = await withTenant(fresh, owner.ctx, async (tx) =>
+      tx.query<{ total: string }>(
+        `select sum(debit_minor)::text as total from journal_lines`,
+      ),
+    );
+    expect(rows[0]?.total).toBe("10000");
+
+    const numbers = await withTenant(fresh, owner.ctx, async (tx) =>
+      tx.query<{ entry_no: string }>(`select entry_no::text from journal_entries order by entry_no`),
+    );
+    expect(numbers.map((row) => row.entry_no)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+    ]);
   });
 });
