@@ -84,13 +84,21 @@ sequence; it is not app UI.
 - `bun run build` with the seven brand values — pass.
 - `bun run typecheck` — pass.
 
+### CI
+
+Run **47209068920** on `0245b81` is **green**, and every step executed rather
+than skipped: typecheck, PGlite tests, **Tests on real Postgres** (8 s — the
+step that failed in run 47196662075 and skipped everything after it), the build,
+the production server, the click-through (9/9), axe (84 runs, 0 findings), the
+keyboard pass (3 known heuristic flags) and the **auth journey click-through**.
+That workflow's readiness probe had also been broken (`curl -f` on a route that
+answers 401), which `0245b81` fixes.
+
 ### Still not verified
 
 - **Real email delivery: NOT done.** Still a file outbox.
 - **Nothing is deployed.** No host, domain or database credentials exist, and
   `scripts/prove-rls.mjs` has never run against a hosted database.
-- **CI after these fixes:** the run is triggered by the push that carries this
-  note; its result is recorded in the next commit.
 - **The account audit ran against `next dev`**, not a production server, because
   `/dev/outbox` is development-only. The dev-tools portal was excluded by hand.
 - **Rate limits are per process**, and the journey's lockout is per IP on this
