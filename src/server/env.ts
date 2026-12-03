@@ -7,6 +7,7 @@
  */
 
 import { productionBrandEnvProblems } from "@/lib/brand-env";
+import { emailProviderProblems } from "./email/provider";
 
 export class EnvironmentError extends Error {
   constructor(message: string) {
@@ -23,6 +24,10 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
   if (!env.DATABASE_URL?.trim()) {
     problems.push("DATABASE_URL is required in production");
   }
+
+  // Fail here rather than at the first queued message: a deployment with no
+  // real provider must not silently drop verification and reset emails.
+  problems.push(...emailProviderProblems(env));
 
   if (problems.length > 0) {
     throw new EnvironmentError(`Refusing to start: ${problems.join("; ")}`);

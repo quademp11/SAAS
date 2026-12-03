@@ -60,5 +60,8 @@ Thumbs.db
 tmp/
 scratch/
 
+# local email outbox (development only, never committed)
+.outbox/
+
 # local browser binaries for the screenshot script
 .playwright-browsers/

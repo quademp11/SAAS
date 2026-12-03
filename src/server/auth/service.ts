@@ -10,6 +10,9 @@ import { ConflictError, UnauthenticatedError, ValidationError } from "../errors"
 import { hashPassword, passwordProblem, verifyPassword } from "./password";
 import { newId, newToken, hashToken, normalizeEmail, emailProblem } from "./tokens";
 import { generateTotpSecret, verifyTotp } from "./totp";
+import { enqueue } from "../email/queue";
+import { nameFromEmail } from "../email/render";
+import { resetEmail, verificationEmail } from "../email/templates";
 import {
   clearFailures,
   guard,
@@ -100,6 +103,8 @@ export async function signup(
         [userId, email, passwordHash],
       );
       const verificationToken = await insertEmailToken(tx, userId, "verify_email", VERIFY_HOURS * 3600 * 1000);
+      // Same transaction as the insert above: a rolled-back signup queues no email.
+      await enqueue(tx, { to: email, ...verificationEmail(verificationToken, nameFromEmail(email)) });
       return { userId, verificationToken };
     });
   } catch (error) {
@@ -325,6 +330,8 @@ export async function resendVerification(
       [user.id],
     );
     const token = await insertEmailToken(tx, user.id, "verify_email", VERIFY_HOURS * 3600 * 1000);
+    // Same transaction: a failed resend leaves the queue untouched.
+    await enqueue(tx, { to: email, ...verificationEmail(token, nameFromEmail(email)) });
     return { token, userId: user.id };
   });
 
@@ -361,6 +368,8 @@ export async function requestPasswordReset(
 
     await tx.query("select set_config('app.user_id', $1, true)", [user.id]);
     const token = await insertEmailToken(tx, user.id, "reset_password", RESET_MINUTES * 60 * 1000);
+    // Same transaction: a failed request leaves the queue untouched.
+    await enqueue(tx, { to: email, ...resetEmail(token, nameFromEmail(email)) });
     return { token };
   });
 }

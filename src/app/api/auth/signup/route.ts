@@ -11,16 +11,10 @@ export async function POST(request: Request) {
       ip: clientIp(request),
     });
 
-    // No mail delivery exists yet. Outside production the token is returned so
-    // the flow can be exercised; in production it is withheld and the user is
-    // told to check their inbox (delivery lands in Phase 1b).
-    return json(
-      {
-        userId: result.userId,
-        ...(process.env.NODE_ENV === "production" ? {} : { verificationToken: result.verificationToken }),
-      },
-      201,
-    );
+    // The verification email is queued inside the signup transaction. The token
+    // is never returned to the browser: in development it is readable at
+    // /dev/outbox, and in production real delivery is still outstanding.
+    return json({ userId: result.userId }, 201);
   } catch (error) {
     return errorResponse(error);
   }

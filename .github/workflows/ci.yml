@@ -79,8 +79,12 @@ jobs:
       - name: Start production server
         env:
           DATABASE_URL: postgres://app_user:ci-app-user-password-0123456789@127.0.0.1:5432/saas_test
-          EMAIL_PROVIDER: file
+          # A sandbox deployment: the outbox writes files instead of sending.
+          # Production refuses the outbox unless both of these are explicit.
+          EMAIL_PROVIDER: outbox
+          EMAIL_SANDBOX: "1"
           EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
         run: |
           ./node_modules/.bin/next start -H 127.0.0.1 -p 3100 > /tmp/next.log 2>&1 &
           for i in $(seq 1 30); do
