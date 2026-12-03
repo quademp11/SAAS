@@ -1,5 +1,86 @@
 # Progress
 
+## Phase 1a fixes — 3 December 2026
+
+**Status:** items 1–6 are built and committed. Item 7 is this report. Nothing is
+deployed and **real email delivery still does not exist**. Phase 1b has not
+started.
+
+### What changed, one commit each
+
+1. **The database suite runs on real Postgres too** (`12dc9d5`). The harness
+   keeps PGlite as the default and, when `TEST_DATABASE_URL` is set, creates a
+   throwaway schema per test process, logs in as `app_user` and runs the same
+   migration SQL. CI runs the whole suite twice against a `postgres:17` service.
+   New RLS tests cover a forged journal line naming another business, a
+   cross-tenant membership delete, and two real-concurrency idempotency races
+   that are skipped without a real server.
+2. **Throttling and lockout** (`982304c`). Per-address and per-IP counters on
+   login, TOTP, signup, password reset and verification resend, with exponential
+   backoff (30 s doubling to 15 min), a temporary lock, `Retry-After`, and an
+   append-only `security_events` trail that stores only hashes. Known and unknown
+   addresses get the same answer.
+3. **2FA recovery codes** (`7590af0`). Ten single-use `XXXXX-XXXXX` codes shown
+   once at confirmation, stored only as SHA-256 hashes, consumed atomically at
+   sign-in. `docs/account-recovery.md` states that support cannot disable 2FA
+   without verified identity.
+4. **Local email queue** (`5242c64`). Verification and reset messages are
+   rendered from the brand config and inserted into `email_queue` **inside the
+   same transaction** as the signup, resend or reset that caused them, so a
+   rolled-back action queues nothing. A secret-protected worker
+   (`POST /api/email/cron`) claims due rows, retries with backoff up to five
+   attempts, recovers rows abandoned in `sending` for over five minutes, and
+   clears the body once delivered. The only provider is a file outbox; a
+   production server refuses to start unless `EMAIL_SANDBOX=1`,
+   `EMAIL_PROVIDER`, `EMAIL_OUTBOX_DIR` and `EMAIL_CRON_SECRET` are all set.
+   `src/server/email/providers/README.md` explains how a real adapter plugs in.
+5. **Auth UI** (`0cebc8d`). Signup, sign-in, email verification, forgot-password
+   and reset screens call the real API; the account page lists live sessions
+   (revoke one, sign out other devices), switches business, and turns on 2FA with
+   its recovery codes. No response returns a verification or reset token any
+   more. `scripts/auth-e2e.mjs` walks signup → outbox link → verify → sign in →
+   sign out → reset → sign in again, and runs in CI.
+6. **One staging path** (`bd683ba`). `docs/staging-runbook.md` covers Docker
+   Compose on a VPS only, in the order things must be created, and
+   `scripts/prove-rls.mjs` checks tenant isolation on a deployed database as
+   `app_user` inside a transaction it always rolls back.
+
+### Checks actually run for these fixes
+
+- `bun run typecheck` — pass after every file, every step.
+- `bun test` on PGlite — **82 pass, 2 skip, 0 fail** across 8 files. The two
+  skips are the real-Postgres-only concurrency tests.
+- `bun run build` with the seven brand values — pass; `/api/email/cron` and
+  `/dev/outbox` are dynamic routes.
+- axe audit against a production server — **84 runs (14 screens × 3 widths ×
+  2 themes), 0 findings**; `docs/a11y/report.json` is `[]`.
+- Keyboard pass — 14 screens including the five auth screens. Three flags, all
+  the script's "only N stops" heuristic on very short pages (forgot-password 4,
+  verify-email 2 without a token, reset-password 4). Skip-link-first on 6 of 14
+  screens is unchanged from Phase 0. No focus trap and no off-screen stop.
+
+### Not verified — read this before trusting any of it
+
+- **Real email delivery: NOT done.** It needs a provider account, an API key and
+  a verified sending domain with SPF/DKIM. Today a message is written to a local
+  JSON file; a real user cannot receive a verification or reset link.
+- **No test on this machine ran against a real Postgres.** The real-Postgres
+  path exists in the harness and in CI, but this machine has no Postgres server,
+  so every number above is PGlite. I did not see a CI run for these commits.
+- **The auth click-through has not been executed here.** It needs a database and
+  a running server; it is wired into CI and has never run on this machine.
+- **Nothing is deployed.** No host, domain, database or email credentials exist.
+  `scripts/prove-rls.mjs` has never been run against a deployed database.
+- **`/account` was not audited by axe or the keyboard pass**, because it redirects
+  to `/login` without a signed-in browser session.
+- **The 2FA screen was not clicked through with an authenticator app.** The
+  service tests cover confirmation and recovery codes; the UI path is unexercised.
+- **The rate limits are per process.** Correct for one container; two replicas
+  would each keep their own counters.
+- **Recovery-code delivery:** the codes are shown once in the browser and never
+  emailed, so losing them is unrecoverable except through the documented manual
+  identity check.
+
 ## Phase 1a — foundation: tenancy, auth, permissions, audit, money and ledger
 
 **Date:** 2 December 2026
@@ -36,11 +117,11 @@
 ### Not verified — read this before trusting Phase 1a
 
 - **Staging was not deployed.** No host, domain or database credentials were available, and Docker is not installed on this machine, so the image was never built and the compose stack never started. `docs/staging-runbook.md` is the prepared path.
-- **No test ran against a real Postgres server.** Every database test uses PGlite (the Postgres kernel compiled to WASM). The `pg` driver path was exercised only by importing it in the smoke test; no query went through it. Pooling, real `inet` parsing and server-side timezone behaviour are unconfirmed.
-- **Email delivery does not exist.** In production the verification and reset tokens are withheld and nothing sends them, so a real user cannot verify or reset yet.
-- **No UI for auth, tenancy or the ledger.** Phase 1a is API and database only; the screens are still the Phase 0 prototype.
-- **No rate limiting, lockout or CAPTCHA** on login, signup, reset or TOTP. Unlimited password and code guessing is possible.
-- **TOTP has no recovery codes and no replay cache** beyond the ±1 step window.
+- **At the time of Phase 1a** no test ran against a real Postgres server; that gap is closed in the fixes above (`12dc9d5`), but the real-Postgres run itself was only ever executed by CI.
+- **Email delivery still does not exist** (see the fixes section): messages are queued locally, and nothing leaves the machine.
+- **Auth UI exists** since `0cebc8d` (signup, sign-in, verification, reset, 2FA, sessions). The product screens for tenancy and the ledger are still the Phase 0 prototype.
+- **Rate limiting and lockout exist** since `982304c`; there is still no CAPTCHA.
+- **TOTP has recovery codes** since `7590af0`; there is still no replay cache beyond the ±1 step window.
 - **Exports are untested because they do not exist.** Cross-tenant isolation is tested for direct reads, joins, search (`ILIKE`), updates, deletes and forged inserts, but there is no export feature yet to test.
 - **The a11y and keyboard reports were regenerated by CI, not inspected by me.** The scripts passed; I did not open the new JSON reports or re-review the screens, which are unchanged from Phase 0.
 - **No backups, TLS or log shipping** are configured in the compose file.

@@ -244,8 +244,8 @@
     {
       "screen": "pricing",
       "path": "/pricing",
-      "steps": 22,
-      "unique": 19,
+      "steps": 24,
+      "unique": 21,
       "repeatedEarly": false,
       "skipsToContentFirst": false,
       "positiveTabindex": 0,
@@ -273,6 +273,8 @@
         "button · Start free trial",
         "a · See the demo business",
         "button · See the demo business",
+        "a · Terms",
+        "a · Privacy",
         "a · Support"
       ]
     },
@@ -370,6 +372,93 @@
         "button · Open dialog",
         "button · Show toast",
         "div · Reference influence table"
+      ]
+    },
+    {
+      "screen": "auth-signup",
+      "path": "/signup",
+      "steps": 5,
+      "unique": 4,
+      "repeatedEarly": false,
+      "skipsToContentFirst": false,
+      "positiveTabindex": 0,
+      "missingIndicator": [],
+      "offscreen": [],
+      "sequence": [
+        "a · Growza",
+        "input · (no name)",
+        "input · (no name)",
+        "button · Create account",
+        "a · Sign in"
+      ]
+    },
+    {
+      "screen": "auth-login",
+      "path": "/login",
+      "steps": 7,
+      "unique": 5,
+      "repeatedEarly": false,
+      "skipsToContentFirst": false,
+      "positiveTabindex": 0,
+      "missingIndicator": [],
+      "offscreen": [],
+      "sequence": [
+        "a · Growza",
+        "input · (no name)",
+        "input · (no name)",
+        "input · (no name)",
+        "a · Forgot your password?",
+        "button · Sign in",
+        "a · Create an account"
+      ]
+    },
+    {
+      "screen": "auth-forgot-password",
+      "path": "/forgot-password",
+      "steps": 4,
+      "unique": 4,
+      "repeatedEarly": false,
+      "skipsToContentFirst": false,
+      "positiveTabindex": 0,
+      "missingIndicator": [],
+      "offscreen": [],
+      "sequence": [
+        "a · Growza",
+        "input · (no name)",
+        "button · Send reset link",
+        "a · Back to sign in"
+      ]
+    },
+    {
+      "screen": "auth-verify-email",
+      "path": "/verify-email",
+      "steps": 2,
+      "unique": 2,
+      "repeatedEarly": false,
+      "skipsToContentFirst": false,
+      "positiveTabindex": 0,
+      "missingIndicator": [],
+      "offscreen": [],
+      "sequence": [
+        "a · Growza",
+        "a · Back to sign in"
+      ]
+    },
+    {
+      "screen": "auth-reset-password",
+      "path": "/reset-password",
+      "steps": 4,
+      "unique": 3,
+      "repeatedEarly": false,
+      "skipsToContentFirst": false,
+      "positiveTabindex": 0,
+      "missingIndicator": [],
+      "offscreen": [],
+      "sequence": [
+        "a · Growza",
+        "input · (no name)",
+        "input · (no name)",
+        "button · Save new password"
       ]
     }
   ],
