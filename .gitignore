@@ -60,7 +60,8 @@ Thumbs.db
 tmp/
 scratch/
 
-# local email outbox (development only, never committed)
+# local development database and email outbox (never committed)
+.devdb/
 .outbox/
 
 # local browser binaries for the screenshot script

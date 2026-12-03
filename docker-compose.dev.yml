@@ -1,0 +1,27 @@
+# Development database only. Never use this file for staging or production.
+#
+# `bun run dev:db` starts this service when Docker is installed. Without Docker
+# the same command runs an embedded PostgreSQL build instead (see README.md).
+# Fixed credentials are deliberate: the port is published on loopback only and
+# this database holds nothing but sample data.
+
+name: saas-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: saas-dev-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DEV_DB_NAME:-saas_dev}
+      POSTGRES_USER: saas_owner
+      POSTGRES_PASSWORD: dev-only-owner-password
+    ports:
+      - "127.0.0.1:${DEV_DB_PORT:-5432}:5432"
+    volumes:
+      - ./.devdb/docker:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saas_owner -d ${DEV_DB_NAME:-saas_dev}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -1,0 +1,24 @@
+{
+  "axe": {
+    "runs": 6,
+    "findings": []
+  },
+  "keyboard": {
+    "screen": "account",
+    "path": "/account",
+    "steps": 5,
+    "unique": 5,
+    "repeatedEarly": false,
+    "positiveTabindex": 0,
+    "skipsToContentFirst": false,
+    "missingIndicator": [],
+    "offscreen": [],
+    "sequence": [
+      "a · Back to the app",
+      "select · Audit Trading — owner",
+      "button · Set up 2FA",
+      "button · Sign out other devices",
+      "button · Sign out"
+    ]
+  }
+}

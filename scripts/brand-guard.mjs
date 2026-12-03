@@ -19,6 +19,10 @@ const skipDirs = new Set([
   "node_modules",
   ".git",
   ".next",
+  // Local generated state: rendered email messages and the development
+  // database cluster. Both are gitignored, and neither is source.
+  ".outbox",
+  ".devdb",
   ".playwright-browsers",
   ".logs",
   "docs",

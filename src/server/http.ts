@@ -56,12 +56,23 @@ export function optionalString(body: Record<string, unknown>, key: string): stri
 /**
  * Mutations must come from our own origin (or a non-browser client that sends
  * no Origin). The session cookie is SameSite=Lax as a second layer.
+ *
+ * The Origin is compared with the Host the client actually sent, not with
+ * `request.url`: the framework reconstructs that URL and in development it says
+ * `localhost` even when the browser opened `127.0.0.1`, which refused every real
+ * browser mutation with a 403. Behind the staging proxy, Caddy sets the
+ * forwarded pair.
  */
 export function assertSameOrigin(request: Request): void {
   const origin = request.headers.get("origin");
   if (!origin) return;
-  const requestUrl = new URL(request.url);
-  if (origin !== requestUrl.origin) {
+
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = forwardedHost || request.headers.get("host");
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const protocol = forwardedProto || new URL(request.url).protocol.replace(":", "");
+
+  if (!host || origin.toLowerCase() !== `${protocol}://${host}`.toLowerCase()) {
     throw new ForbiddenError("Cross-origin request refused");
   }
 }

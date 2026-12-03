@@ -1,9 +1,10 @@
 import { database } from "@/server/database";
-import { clientIp, errorResponse, json, readJson, stringField } from "@/server/http";
+import { assertSameOrigin, clientIp, errorResponse, json, readJson, stringField } from "@/server/http";
 import { signup } from "@/server/auth/service";
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
     const body = await readJson(request);
     const result = await signup(database(), {
       email: stringField(body, "email"),

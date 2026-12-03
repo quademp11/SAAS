@@ -55,7 +55,7 @@ export async function processEmailQueue(
   expectedSecret: string | undefined = process.env.EMAIL_CRON_SECRET,
 ): Promise<CronResult> {
   assertCronSecret(providedSecret, expectedSecret);
-  const provider = emailProvider();
+  const provider = await emailProvider();
 
   return db.transaction(async (tx) => {
     const recovered = await recoverStuck(tx);

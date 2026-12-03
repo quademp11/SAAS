@@ -1,5 +1,102 @@
 # Progress
 
+## Local Postgres and the real path — 3 December 2026
+
+**Status:** the app now runs locally on real PostgreSQL 17 with one command, the
+full auth journey passes against it, and the gaps that path exposed are fixed.
+Nothing is deployed and real email delivery still does not exist. Phase 1b has
+not started.
+
+### One command
+
+`bun run dev:db` starts a local PostgreSQL 17, applies migrations, gives
+`app_user` its login password, seeds a demo user and business, writes
+`.env.local`, and prints the app, outbox and database URLs. It uses
+`docker-compose.dev.yml` when Docker is present; otherwise it runs a real
+PostgreSQL binary through the dev-only `embedded-postgres` package (downloaded
+into `node_modules`, data in `.devdb/`, loopback only). `--status`, `--stop` and
+`--reset` are documented in `README.md`, which now covers a Windows machine with
+no database installed.
+
+### Bugs the real path exposed, and what changed
+
+1. **The real-Postgres test harness was not running as `app_user`.** `pg` lets a
+   `connectionString` override explicit `user`/`password` fields, so the pool
+   connected as the superuser owner while the test asserted otherwise. Every RLS
+test in that mode would have run with RLS bypassed. The harness now builds the
+   connection from host/port/database with `app_user` credentials and still
+   fails loudly if `current_user` is wrong.
+2. **CI was red, not green.** Run **47196662075** on `b82d021` failed at
+   **Tests on real Postgres** (job 144576559415); the migration, build, server,
+   click-through, axe, keyboard and auth-journey steps were all skipped. That
+   was the harness bug above. The previous progress note had recorded that no CI
+   run had been seen, so nothing claimed the opposite.
+3. **The RLS table check counted other schemas.** `pg_class` without a namespace
+   filter returned 50 rows on a real server (leftover test schemas) instead of
+the 10 expected. It is now scoped to `current_schema()`.
+4. **Journal entry numbers sorted as text.** The real-Postgres concurrency test
+   expected `1…10` and got `1, 10, 2…`; the query now orders by the integer.
+5. **`next dev` answered 500 on every route.** The startup environment check
+   reached the email outbox, dragging `node:fs/promises` into the instrumentation
+   bundle. Provider policy (no filesystem) now lives in
+   `src/server/email/policy.ts`; the outbox is imported lazily by the worker.
+6. **Every real browser mutation was refused as cross-origin.** The check
+   compared the `Origin` header with Next's rewritten `request.url`, which says
+   `localhost` even when the browser opened `127.0.0.1`; verification answered
+   403 from the browser. It now compares against the `Host` the client sent
+   (and `x-forwarded-host`/`x-forwarded-proto` behind the proxy).
+7. **Signup and login had no same-origin check at all.** Both now call
+   `assertSameOrigin`, like the other mutations. `tests/http.test.ts` covers the
+   rewritten-URL case, a foreign origin, a missing Host, a non-browser client and
+   the forwarded headers.
+8. **Recovery-code sign-in always failed with 500.** Migration 0003 granted
+   `update` and an update policy on `recovery_codes`, then attached the
+   append-only trigger, which rejects updates. Migration
+   `0005_recovery_code_consume.sql` drops that trigger, and a new test proves a
+   code signs in once, cannot be reused, and does not block another code.
+9. **The brand guard scanned the local outbox.** Once the app had queued mail,
+   `bun run build` failed on `.outbox/*.json` (rendered messages contain the
+   brand). The guard now skips `.outbox` and `.devdb`, both gitignored.
+
+### The journey, actually run here
+
+`bun run test:auth-e2e` against `next dev` and the embedded database passed
+**13/13 steps twice in a row**: signup, link shown on `/dev/outbox`, verify,
+sign in, 2FA setup with ten recovery codes, recovery-code sign-in, reuse of the
+same code refused, one-time-code sign-in, a second device revoked from the
+first, forgot and reset, sign-in with the new password plus a code, and lockout
+with a 429 plus `Retry-After`. The script clears throttle counters at the start
+so the lockout step does not poison the next run.
+
+### `/account` while signed in
+
+`bun run test:a11y:account` signs up, verifies, signs in and creates a business
+so the switcher is present. axe: **6 runs (2 themes × 3 widths), 0 findings**.
+Keyboard: **5 stops, all with a visible ring, none off-screen, no flags**. Report
+in `docs/a11y/account.json`. The Next dev-tools portal is excluded from the tab
+sequence; it is not app UI.
+
+### Tests
+
+- `bun test` on PGlite — **88 pass, 2 skip, 0 fail** (10 files).
+- `bun test` with `TEST_DATABASE_URL` on real PostgreSQL 17 — **90 pass, 0 fail**;
+  the two concurrency tests that PGlite skips actually ran.
+- `bun run build` with the seven brand values — pass.
+- `bun run typecheck` — pass.
+
+### Still not verified
+
+- **Real email delivery: NOT done.** Still a file outbox.
+- **Nothing is deployed.** No host, domain or database credentials exist, and
+  `scripts/prove-rls.mjs` has never run against a hosted database.
+- **CI after these fixes:** the run is triggered by the push that carries this
+  note; its result is recorded in the next commit.
+- **The account audit ran against `next dev`**, not a production server, because
+  `/dev/outbox` is development-only. The dev-tools portal was excluded by hand.
+- **Rate limits are per process**, and the journey's lockout is per IP on this
+  machine.
+- **The embedded database is development-only**; it is not the staging path.
+
 ## Phase 1a fixes — 3 December 2026
 
 **Status:** items 1–6 are built and committed. Item 7 is this report. Nothing is

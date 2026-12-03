@@ -61,8 +61,10 @@ describe("the app role cannot bypass RLS", () => {
       "journal_lines",
     ];
     const state = await db.query<{ relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean }>(
-      `select relname, relrowsecurity, relforcerowsecurity
-       from pg_class where relname = any($1::text[])`,
+      `select c.relname, c.relrowsecurity, c.relforcerowsecurity
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = current_schema() and c.relname = any($1::text[])`,
       [tables],
     );
     expect(state).toHaveLength(tables.length);
@@ -292,7 +294,7 @@ describe("concurrent idempotent posting (real Postgres only)", () => {
     expect(rows[0]?.total).toBe("10000");
 
     const numbers = await withTenant(fresh, owner.ctx, async (tx) =>
-      tx.query<{ entry_no: string }>(`select entry_no::text from journal_entries order by entry_no`),
+      tx.query<{ entry_no: string }>(`select entry_no::text from journal_entries order by entry_no::int`),
     );
     expect(numbers.map((row) => row.entry_no)).toEqual([
       "1",

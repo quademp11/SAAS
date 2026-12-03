@@ -113,8 +113,14 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
     await admin.end();
   }
 
+  // Not `connectionString`: pg lets the URL's credentials override the
+  // explicit ones, which silently connected these tests as the owner (a
+  // superuser that bypasses RLS) on a real server.
+  const adminUrl = new URL(ADMIN_URL);
   const db = pgDb({
-    connectionString: ADMIN_URL,
+    host: adminUrl.hostname,
+    port: Number(adminUrl.port || 5432),
+    database: decodeURIComponent(adminUrl.pathname.replace(/^\//, "")),
     user: "app_user",
     password: APP_PASSWORD,
     options: `-c search_path=${SCHEMA}`,

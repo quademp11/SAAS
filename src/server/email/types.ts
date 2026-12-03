@@ -19,6 +19,14 @@ export type OutgoingEmail = RenderedEmail & { to: string };
 
 export type EmailStatus = "pending" | "sending" | "sent" | "failed";
 
+/** One delivery backend. */
+export type EmailProvider = {
+  /** Matches EMAIL_PROVIDER. */
+  name: string;
+  /** Deliver one message. Throw on failure so the queue can retry. */
+  send(message: OutgoingEmail): Promise<void>;
+};
+
 /** A row in `email_queue`, as the queue functions return it. */
 export type QueuedEmail = {
   id: string;

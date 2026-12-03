@@ -106,6 +106,26 @@ describe("password reset", () => {
 });
 
 describe("two-factor authentication", () => {
+  test("a recovery code signs in exactly once", async () => {
+    const { db } = await signedUp();
+    const session = await login(db, { email: EMAIL, password: PASSWORD });
+    const { secret } = await startTotpSetup(db, session.user.id);
+    const { codes } = await confirmTotpSetup(db, session.user.id, totpCode(secret, totpCounter()));
+
+    expect(codes).toHaveLength(10);
+    const result = await login(db, { email: EMAIL, password: PASSWORD, totp: codes[0] });
+    expect(result.user.totpEnabled).toBe(true);
+
+    // The second attempt with the same code is a normal credential failure.
+    await expect(login(db, { email: EMAIL, password: PASSWORD, totp: codes[0] })).rejects.toBeInstanceOf(
+      UnauthenticatedError,
+    );
+    // A different unused code still works.
+    await expect(login(db, { email: EMAIL, password: PASSWORD, totp: codes[1] })).resolves.toMatchObject({
+      user: { email: EMAIL },
+    });
+  });
+
   test("login requires a valid TOTP once enabled", async () => {
     const { db } = await signedUp();
     const session = await login(db, { email: EMAIL, password: PASSWORD });

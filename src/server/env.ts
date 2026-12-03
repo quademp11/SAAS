@@ -7,7 +7,7 @@
  */
 
 import { productionBrandEnvProblems } from "@/lib/brand-env";
-import { emailProviderProblems } from "./email/provider";
+import { emailProviderProblems } from "./email/policy";
 
 export class EnvironmentError extends Error {
   constructor(message: string) {
