@@ -84,6 +84,9 @@ export const ENDPOINT_POLICIES = {
   "GET /api/auth/session": null,
   "POST /api/auth/2fa/setup": null,
   "POST /api/auth/2fa/confirm": null,
+  "GET /api/auth/sessions": null,
+  "DELETE /api/auth/sessions": null,
+  "DELETE /api/auth/sessions/:sessionId": null,
   "POST /api/email/cron": null,
 
   "GET /api/businesses": null,

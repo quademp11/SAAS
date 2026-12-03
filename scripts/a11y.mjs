@@ -14,6 +14,11 @@ const screens = [
   ["pricing", "/pricing"],
   ["admin-plans", "/admin/plans"],
   ["design-system", "/design"],
+  ["auth-signup", "/signup"],
+  ["auth-login", "/login"],
+  ["auth-forgot-password", "/forgot-password"],
+  ["auth-verify-email", "/verify-email"],
+  ["auth-reset-password", "/reset-password"],
 ];
 
 const runs = [];

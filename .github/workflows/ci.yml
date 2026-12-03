@@ -105,6 +105,13 @@ jobs:
       - name: Keyboard pass
         run: SHOT_BASE=http://127.0.0.1:3100 bun run test:keyboard
 
+      - name: Auth journey click-through
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:auth-e2e
+
       - name: Server log
         if: failure()
         run: cat /tmp/next.log

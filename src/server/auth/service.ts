@@ -400,6 +400,74 @@ export async function resetPassword(db: Db, token: string, newPassword: string):
   });
 }
 
+/* ---------------------------------------------------------------- sessions */
+
+export type SessionSummary = {
+  id: string;
+  createdAt: string;
+  lastSeenAt: string;
+  ip: string | null;
+  userAgent: string | null;
+  current: boolean;
+};
+
+/** Live sessions for the signed-in user, newest activity first. */
+export async function listSessions(
+  db: Db,
+  userId: string,
+  currentSessionId: string,
+): Promise<SessionSummary[]> {
+  return withUser(db, userId, async (tx) => {
+    const rows = await tx.query<{
+      id: string;
+      created_at: Date | string;
+      last_seen_at: Date | string;
+      ip: string | null;
+      user_agent: string | null;
+    }>(
+      `select id, created_at, last_seen_at, ip, user_agent
+         from sessions
+        where user_id = $1 and revoked_at is null and expires_at > now()
+        order by last_seen_at desc`,
+      [userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      createdAt: new Date(row.created_at).toISOString(),
+      lastSeenAt: new Date(row.last_seen_at).toISOString(),
+      ip: row.ip ?? null,
+      userAgent: row.user_agent ?? null,
+      current: row.id === currentSessionId,
+    }));
+  });
+}
+
+/** Revoke one session that belongs to this user. */
+export async function revokeSession(db: Db, userId: string, sessionId: string): Promise<boolean> {
+  return withUser(db, userId, async (tx) => {
+    const rows = await tx.query<{ id: string }>(
+      `update sessions set revoked_at = now()
+        where id = $1 and user_id = $2 and revoked_at is null
+        returning id`,
+      [sessionId, userId],
+    );
+    return rows.length > 0;
+  });
+}
+
+/** Revoke every session, optionally keeping the caller's own. */
+export async function revokeAllSessions(db: Db, userId: string, keepSessionId?: string): Promise<number> {
+  return withUser(db, userId, async (tx) => {
+    const rows = await tx.query<{ id: string }>(
+      `update sessions set revoked_at = now()
+        where user_id = $1 and revoked_at is null and ($2::uuid is null or id <> $2)
+        returning id`,
+      [userId, keepSessionId ?? null],
+    );
+    return rows.length;
+  });
+}
+
 /* ---------------------------------------------------------------- 2FA (TOTP) */
 
 export async function startTotpSetup(db: Db, userId: string): Promise<{ secret: string }> {
