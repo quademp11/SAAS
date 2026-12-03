@@ -78,6 +78,7 @@ export const ENDPOINT_POLICIES = {
   "POST /api/auth/login": null,
   "POST /api/auth/logout": null,
   "POST /api/auth/verify-email": null,
+  "POST /api/auth/verify-email/resend": null,
   "POST /api/auth/password-reset/request": null,
   "POST /api/auth/password-reset/confirm": null,
   "GET /api/auth/session": null,

@@ -10,6 +10,13 @@ import { ConflictError, UnauthenticatedError, ValidationError } from "../errors"
 import { hashPassword, passwordProblem, verifyPassword } from "./password";
 import { newId, newToken, hashToken, normalizeEmail, emailProblem } from "./tokens";
 import { generateTotpSecret, verifyTotp } from "./totp";
+import {
+  clearFailures,
+  guard,
+  recordSecurityEvent,
+  registerFailure,
+  type ThrottleAction,
+} from "./throttle";
 
 const SESSION_DAYS = 30;
 const VERIFY_HOURS = 24;
@@ -70,8 +77,13 @@ async function insertEmailToken(
 
 export async function signup(
   db: Db,
-  input: { email: string; password: string },
+  input: { email: string; password: string; ip?: string | null },
 ): Promise<{ userId: string; verificationToken: string }> {
+  const identifier = { ip: input.ip ?? null };
+  await guard(db, "signup", identifier);
+  // Count every signup attempt from this address, not just the failed ones.
+  await registerFailure(db, "signup", identifier);
+
   const emailProblemValue = emailProblem(input.email);
   if (emailProblemValue) throw new ValidationError(emailProblemValue);
   const passwordProblemValue = passwordProblem(input.password);
@@ -104,12 +116,24 @@ function isUniqueViolation(error: unknown): boolean {
 
 /* ------------------------------------------------------------------- login */
 
-export async function login(
-  db: Db,
-  input: { email: string; password: string; totp?: string; ip?: string | null; userAgent?: string | null },
-): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
-  const email = normalizeEmail(input.email);
+type LoginInput = {
+  email: string;
+  password: string;
+  totp?: string;
+  ip?: string | null;
+  userAgent?: string | null;
+};
 
+type LoginOutcome =
+  | { ok: true; token: string; expiresAt: Date; user: SessionUser }
+  | { ok: false; reason: "credentials" | "totp"; message: string };
+
+/**
+ * The password and code check, with no throttling: it returns an outcome rather
+ * than throwing so the caller can count a failure and answer the same way for a
+ * known and an unknown address.
+ */
+async function attemptLogin(db: Db, email: string, input: LoginInput): Promise<LoginOutcome> {
   return db.transaction(async (tx) => {
     await tx.query("select set_config('app.login_email', $1, true)", [email]);
 
@@ -123,18 +147,18 @@ export async function login(
     if (!user) {
       // Burn comparable time so a missing account is not distinguishable.
       await verifyPassword(input.password, await dummyHash());
-      throw new UnauthenticatedError("Email or password is incorrect");
+      return { ok: false, reason: "credentials", message: "Email or password is incorrect" };
     }
     if (!(await verifyPassword(input.password, user.password_hash))) {
-      throw new UnauthenticatedError("Email or password is incorrect");
+      return { ok: false, reason: "credentials", message: "Email or password is incorrect" };
     }
 
     if (user.totp_enabled_at && user.totp_secret) {
       if (!input.totp?.trim()) {
-        throw new UnauthenticatedError("Enter the 6-digit code from your authenticator app");
+        return { ok: false, reason: "totp", message: "Enter the 6-digit code from your authenticator app" };
       }
       if (!verifyTotp(user.totp_secret, input.totp)) {
-        throw new UnauthenticatedError("That authenticator code is not valid");
+        return { ok: false, reason: "totp", message: "That authenticator code is not valid" };
       }
     }
 
@@ -147,8 +171,44 @@ export async function login(
       [user.id, hashToken(token), expiresAt, input.ip ?? null, input.userAgent ?? null],
     );
 
-    return { token, expiresAt, user: toUser(user) };
+    return { ok: true, token, expiresAt, user: toUser(user) };
   });
+}
+
+export async function login(
+  db: Db,
+  input: LoginInput,
+): Promise<{ token: string; expiresAt: Date; user: SessionUser }> {
+  const email = normalizeEmail(input.email);
+  const identifier = { email, ip: input.ip ?? null };
+
+  // Throttle before any work: a locked key gets the same answer whether or not
+  // the address is real.
+  await guard(db, ["login", "totp"], identifier);
+
+  const outcome = await attemptLogin(db, email, input);
+
+  if (!outcome.ok) {
+    const action: ThrottleAction = outcome.reason === "totp" ? "totp" : "login";
+    const lock = await registerFailure(db, action, identifier);
+    await recordSecurityEvent(db, {
+      action: outcome.reason === "totp" ? "auth.totp_failed" : "auth.login_failed",
+      email,
+      ip: input.ip ?? null,
+      ...(lock.lockedUntil ? { detail: { lockedUntil: lock.lockedUntil.toISOString() } } : {}),
+    });
+    throw new UnauthenticatedError(outcome.message);
+  }
+
+  await clearFailures(db, ["login", "totp"], identifier);
+  await recordSecurityEvent(db, {
+    userId: outcome.user.id,
+    action: "auth.login",
+    email,
+    ip: input.ip ?? null,
+  });
+
+  return { token: outcome.token, expiresAt: outcome.expiresAt, user: outcome.user };
 }
 
 /* ---------------------------------------------------------------- sessions */
@@ -220,10 +280,58 @@ export async function verifyEmail(db: Db, token: string): Promise<void> {
   });
 }
 
+export async function resendVerification(
+  db: Db,
+  emailInput: string,
+  ip: string | null = null,
+): Promise<{ token: string | null }> {
+  const email = normalizeEmail(emailInput);
+  const identifier = { email, ip };
+  await guard(db, "verify_resend", identifier);
+  await registerFailure(db, "verify_resend", identifier);
+
+  const result = await db.transaction(async (tx) => {
+    await tx.query("select set_config('app.login_email', $1, true)", [email]);
+    const users = await tx.query<{ id: string; email_verified_at: Date | string | null }>(
+      `select id, email_verified_at from users where lower(email) = lower($1)`,
+      [email],
+    );
+    const user = users[0];
+    if (!user || user.email_verified_at) return { token: null, userId: null as string | null };
+
+    await tx.query("select set_config('app.user_id', $1, true)", [user.id]);
+    await tx.query(
+      `update email_tokens set used_at = now()
+       where user_id = $1 and purpose = 'verify_email' and used_at is null`,
+      [user.id],
+    );
+    const token = await insertEmailToken(tx, user.id, "verify_email", VERIFY_HOURS * 3600 * 1000);
+    return { token, userId: user.id };
+  });
+
+  await recordSecurityEvent(db, {
+    userId: result.userId,
+    action: "auth.verification_resent",
+    email,
+    ip,
+  });
+
+  return { token: result.token };
+}
+
 /* --------------------------------------------------------- password reset */
 
-export async function requestPasswordReset(db: Db, emailInput: string): Promise<{ token: string | null }> {
+export async function requestPasswordReset(
+  db: Db,
+  emailInput: string,
+  ip: string | null = null,
+): Promise<{ token: string | null }> {
   const email = normalizeEmail(emailInput);
+  const identifier = { email, ip };
+  await guard(db, "password_reset", identifier);
+  // Counted whether or not the address exists, so the throttle cannot be used
+  // to probe for accounts.
+  await registerFailure(db, "password_reset", identifier);
 
   return db.transaction(async (tx) => {
     await tx.query("select set_config('app.login_email', $1, true)", [email]);
@@ -277,12 +385,32 @@ export async function startTotpSetup(db: Db, userId: string): Promise<{ secret: 
   return { secret };
 }
 
-export async function confirmTotpSetup(db: Db, userId: string, code: string): Promise<void> {
-  await withUser(db, userId, async (tx) => {
+export async function confirmTotpSetup(
+  db: Db,
+  userId: string,
+  code: string,
+  ip: string | null = null,
+): Promise<void> {
+  const emails = await withUser(db, userId, (tx) =>
+    tx.query<{ email: string }>(`select email from users where id = $1`, [userId]),
+  );
+  const identifier = { email: emails[0]?.email ?? userId, ip };
+  await guard(db, "totp", identifier);
+
+  // A wrong code must commit its failure counter, so the check returns a boolean
+  // and the throw happens after that transaction closes.
+  const accepted = await withUser(db, userId, async (tx) => {
     const rows = await tx.query<{ totp_secret: string | null }>(`select totp_secret from users where id = $1`, [userId]);
     const secret = rows[0]?.totp_secret;
     if (!secret) throw new ValidationError("Start the 2FA setup again");
-    if (!verifyTotp(secret, code)) throw new ValidationError("That code is not valid");
+    if (!verifyTotp(secret, code)) return false;
     await tx.query(`update users set totp_enabled_at = now(), updated_at = now() where id = $1`, [userId]);
+    return true;
   });
+
+  if (!accepted) {
+    await registerFailure(db, "totp", identifier);
+    throw new ValidationError("That code is not valid");
+  }
+  await clearFailures(db, "totp", identifier);
 }

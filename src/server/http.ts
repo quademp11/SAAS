@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import type { Db } from "./db";
-import { AppError, ForbiddenError, UnauthenticatedError, ValidationError } from "./errors";
+import {
+  AppError,
+  ForbiddenError,
+  TooManyRequestsError,
+  UnauthenticatedError,
+  ValidationError,
+} from "./errors";
 import { sessionFromToken, type SessionUser } from "./auth/service";
 import { requireContext } from "./businesses";
 import type { Permission, PermissionContext } from "./rbac";
@@ -13,7 +19,11 @@ export function json(data: unknown, status = 200): NextResponse {
 
 export function errorResponse(error: unknown): NextResponse {
   if (error instanceof AppError) {
-    return json({ error: { code: error.code, message: error.message } }, error.status);
+    const response = json({ error: { code: error.code, message: error.message } }, error.status);
+    if (error instanceof TooManyRequestsError) {
+      response.headers.set("retry-after", String(error.retryAfterSeconds));
+    }
+    return response;
   }
   console.error("unhandled request error", error);
   return json({ error: { code: "internal_error", message: "Something went wrong" } }, 500);
