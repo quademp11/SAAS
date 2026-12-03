@@ -126,7 +126,7 @@ type LoginInput = {
 
 type LoginOutcome =
   | { ok: true; token: string; expiresAt: Date; user: SessionUser }
-  | { ok: false; reason: "credentials" | "totp"; message: string };
+  | { ok: false; reason: "credentials" | "totp" | "recovery"; message: string };
 
 /**
  * The password and code check, with no throttling: it returns an outcome rather
@@ -153,16 +153,23 @@ async function attemptLogin(db: Db, email: string, input: LoginInput): Promise<L
       return { ok: false, reason: "credentials", message: "Email or password is incorrect" };
     }
 
+      await tx.query("select set_config('app.user_id', $1, true)", [user.id]);
+
     if (user.totp_enabled_at && user.totp_secret) {
-      if (!input.totp?.trim()) {
+      const code = (input.totp ?? "").trim();
+      if (code) {
+        if (verifyTotp(user.totp_secret, code)) {
+          // valid TOTP: do not consume any recovery code
+        } else if (await consumeRecoveryCode(tx, user.id, code)) {
+          // valid recovery code: consumed, so it cannot be reused
+        } else {
+          return { ok: false, reason: "totp", message: "That authenticator code is not valid" };
+        }
+      } else {
         return { ok: false, reason: "totp", message: "Enter the 6-digit code from your authenticator app" };
-      }
-      if (!verifyTotp(user.totp_secret, input.totp)) {
-        return { ok: false, reason: "totp", message: "That authenticator code is not valid" };
       }
     }
 
-    await tx.query("select set_config('app.user_id', $1, true)", [user.id]);
     const token = newToken();
     const expiresAt = sessionExpiry();
     await tx.query(
@@ -173,6 +180,18 @@ async function attemptLogin(db: Db, email: string, input: LoginInput): Promise<L
 
     return { ok: true, token, expiresAt, user: toUser(user) };
   });
+}
+
+/** Mark one unused recovery code as used, atomically. Returns true only on a match. */
+async function consumeRecoveryCode(tx: Tx, userId: string, code: string): Promise<boolean> {
+  const found = await tx.query<{ id: string }>(
+    `update recovery_codes
+     set used_at = now()
+     where user_id = $1 and code_hash = $2 and used_at is null
+     returning id`,
+    [userId, hashToken(code)],
+  );
+  return found.length > 0;
 }
 
 export async function login(
@@ -390,7 +409,7 @@ export async function confirmTotpSetup(
   userId: string,
   code: string,
   ip: string | null = null,
-): Promise<void> {
+): Promise<{ secret: string; codes: string[] }> {
   const emails = await withUser(db, userId, (tx) =>
     tx.query<{ email: string }>(`select email from users where id = $1`, [userId]),
   );
@@ -413,4 +432,36 @@ export async function confirmTotpSetup(
     throw new ValidationError("That code is not valid");
   }
   await clearFailures(db, "totp", identifier);
+
+  // Generate and persist recovery codes now that 2FA is enabled. They are shown
+  // once and stored only as hashes.
+  const secret = (await withUser(db, userId, (tx) =>
+    tx.query<{ totp_secret: string | null }>(`select totp_secret from users where id = $1`, [userId]),
+  ))[0]?.totp_secret;
+  if (!secret) throw new ValidationError("Start the 2FA setup again");
+  const codes = recoveryCodes();
+  await withUser(db, userId, async (tx) => {
+    for (const code of codes) {
+      await tx.query(
+        `insert into recovery_codes (user_id, code_hash) values ($1, $2)`,
+        [userId, hashToken(code)],
+      );
+    }
+  });
+  return { secret, codes };
+}
+
+/** Ten single-use recovery codes, each shown once and stored as a SHA-256 hash. */
+function recoveryCodes(): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < 10; i += 1) {
+    const block = Array.from({ length: 5 }, () =>
+        String.fromCharCode(65 + Math.floor(Math.random() * 26)),
+      ).join("") +
+      Array.from({ length: 5 }, () =>
+        String.fromCharCode(48 + Math.floor(Math.random() * 10)),
+      ).join("");
+    codes.push(block);
+  }
+  return codes;
 }
