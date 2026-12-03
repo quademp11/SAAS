@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { withTenant, type Db } from "../src/server/db";
 import { postEntry } from "../src/server/ledger";
 import type { PermissionContext } from "../src/server/rbac";
-import { freshDatabase, realPostgres, type TestDatabase } from "./support/db";
+import { appRoleState, assertAppRole, freshDatabase, realPostgres, type TestDatabase } from "./support/db";
 import { accountByCode, accountsFor, ownerWithBusiness } from "./support/fixtures";
 
 let suite: TestDatabase;
@@ -42,6 +42,35 @@ beforeAll(async () => {
 });
 
 describe("the app role cannot bypass RLS", () => {
+  test("the suite connection is app_user, not a superuser or the owner", async () => {
+    // Runs on every database this file opens, through freshDatabase(); stated
+    // here too so a regression names itself instead of surfacing as odd RLS
+    // results.
+    await expect(assertAppRole(db)).resolves.toBeUndefined();
+    expect(await appRoleState(db)).toMatchObject({
+      current_user: "app_user",
+      superuser: false,
+      bypassrls: false,
+      owned_tables: 0,
+    });
+  });
+
+  test("the guard itself refuses a privileged connection", async () => {
+    const privileged = {
+      query: async () => [
+        {
+          current_user: "saas_owner",
+          session_user: "saas_owner",
+          superuser: true,
+          bypassrls: true,
+          owned_tables: 10,
+        },
+      ],
+    } as unknown as Db;
+
+    await expect(assertAppRole(privileged)).rejects.toThrow(/expected app_user.*superuser.*BYPASSRLS.*owns 10/);
+  });
+
   test("app_user has no bypass and tenant tables force RLS", async () => {
     const role = await db.query<{ rolsuper: boolean; rolbypassrls: boolean }>(
       `select rolsuper, rolbypassrls from pg_roles where rolname = 'app_user'`,

@@ -9,6 +9,12 @@
  *   per test process, `app_user` given LOGIN, RLS forced. This is the only way
  *   to exercise the `pg` driver, real concurrency, `inet` parsing and
  *   server-side timezone behaviour.
+ *
+ * Every database this file hands out is first checked by `assertAppRole`: the
+ * connection must be `app_user`, must not be a superuser or BYPASSRLS, and
+ * must own none of the tenant tables. Without that check a harness mistake
+ * silently turns every RLS test green while proving nothing — which is exactly
+ * what happened when a connection string connected as the owner.
  */
 
 import { PGlite } from "@electric-sql/pglite";
@@ -27,6 +33,78 @@ export type TestDatabase = {
 };
 
 export const realPostgres = Boolean(process.env.TEST_DATABASE_URL?.trim());
+
+/** Tenant tables the guard checks for ownership. */
+const TENANT_TABLES = [
+  "users",
+  "sessions",
+  "email_tokens",
+  "businesses",
+  "memberships",
+  "audit_log",
+  "accounts",
+  "number_sequences",
+  "journal_entries",
+  "journal_lines",
+];
+
+export type AppRoleState = {
+  current_user: string;
+  session_user: string;
+  superuser: boolean;
+  bypassrls: boolean;
+  owned_tables: number;
+};
+
+/** The facts the guard judges. Exported so a test can prove it fails. */
+export async function appRoleState(db: Db): Promise<AppRoleState> {
+  const rows = await db.query<AppRoleState>(
+    `select current_user,
+            session_user,
+            coalesce((select rolsuper from pg_roles where rolname = current_user), false) as superuser,
+            coalesce((select rolbypassrls from pg_roles where rolname = current_user), false) as bypassrls,
+            (select count(*)::int
+               from pg_class c
+               join pg_namespace n on n.oid = c.relnamespace
+              where n.nspname = current_schema()
+                and c.relname = any($1::text[])
+                and c.relowner = (select oid from pg_roles where rolname = current_user)) as owned_tables`,
+    [TENANT_TABLES],
+  );
+  const state = rows[0];
+  if (!state) throw new Error("Could not read the connection's role");
+  return {
+    current_user: String(state.current_user),
+    session_user: String(state.session_user),
+    superuser: Boolean(state.superuser),
+    bypassrls: Boolean(state.bypassrls),
+    owned_tables: Number(state.owned_tables),
+  };
+}
+
+/**
+ * Refuse to run tenant-isolation tests on a connection that can ignore RLS.
+ * Throws with every problem at once so a misconfiguration is one failure, not
+ * a hundred confusing ones.
+ */
+export async function assertAppRole(db: Db): Promise<void> {
+  const state = await appRoleState(db);
+  const problems: string[] = [];
+  if (state.current_user !== "app_user") {
+    problems.push(`current_user is ${state.current_user}, expected app_user`);
+  }
+  if (state.superuser) problems.push("the role is a superuser");
+  if (state.bypassrls) problems.push("the role has BYPASSRLS");
+  if (state.owned_tables > 0) {
+    problems.push(`the role owns ${state.owned_tables} tenant table(s), so FORCE RLS does not bind it`);
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `Refusing to run RLS tests: ${problems.join("; ")}. ` +
+        "The suite must connect as the non-owner app_user.",
+    );
+  }
+}
 
 /** Every migration, in filename order, as one script. */
 export async function migrationSql(): Promise<string> {
@@ -65,9 +143,12 @@ async function freshPgliteDatabase(): Promise<TestDatabase> {
   // Everything after this point runs as the app role, not the owner.
   await pg.exec("set role app_user");
 
+  const db = pgliteDb(pg);
+  await assertAppRole(db);
+
   return {
     pg,
-    db: pgliteDb(pg),
+    db,
     backend: "pglite",
     async exec(statement: string) {
       await pg.exec(statement);
@@ -82,6 +163,7 @@ async function freshPgliteDatabase(): Promise<TestDatabase> {
  * per file. The role password is derived from the admin URL rather than
  * randomised, because Postgres role passwords are cluster-wide: two test
  * processes racing to set different passwords would break each other.
+ *
  */
 const ADMIN_URL = process.env.TEST_DATABASE_URL?.trim() ?? "";
 const SCHEMA = `test_${process.pid}_${randomBytes(4).toString("hex")}`;
@@ -127,10 +209,11 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
     max: 10,
   });
 
-  const who = await db.query<{ current_user: string }>("select current_user");
-  if (who[0]?.current_user !== "app_user") {
+  try {
+    await assertAppRole(db);
+  } catch (error) {
     await db.close();
-    throw new Error(`Tests must run as app_user, connected as ${String(who[0]?.current_user)}`);
+    throw error;
   }
 
   return {

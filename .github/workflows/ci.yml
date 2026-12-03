@@ -70,6 +70,11 @@ jobs:
           APP_DB_PASSWORD: ci-app-user-password-0123456789
         run: bun run db:bootstrap-role
 
+      - name: Assert the app role cannot bypass RLS
+        env:
+          DATABASE_URL: postgres://app_user:ci-app-user-password-0123456789@127.0.0.1:5432/saas_test
+        run: bun scripts/db-role-guard.mjs
+
       - name: Build (brand guard + production env gate + next build)
         run: bun run build
 
