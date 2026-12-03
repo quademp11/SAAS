@@ -164,6 +164,9 @@ async function freshPgliteDatabase(): Promise<TestDatabase> {
  * randomised, because Postgres role passwords are cluster-wide: two test
  * processes racing to set different passwords would break each other.
  *
+ * That cluster-wide password is why this file refuses a cluster that also hosts
+ * the development database: rotating `app_user` there would break the running
+ * app. Use `bun run test:pg` (a throwaway cluster) or a dedicated test server.
  */
 const ADMIN_URL = process.env.TEST_DATABASE_URL?.trim() ?? "";
 const SCHEMA = `test_${process.pid}_${randomBytes(4).toString("hex")}`;
@@ -174,6 +177,26 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
 
   const admin = new Pool({ connectionString: ADMIN_URL, max: 1 });
   try {
+    const devDb = await admin.query(`select 1 from pg_database where datname = 'saas_dev'`);
+    const appDb = process.env.DATABASE_URL?.trim();
+    const sameAsApp = appDb
+      ? (() => {
+          try {
+            return new URL(appDb).pathname === new URL(ADMIN_URL).pathname;
+          } catch {
+            return false;
+          }
+        })()
+      : false;
+    if (devDb.rowCount || sameAsApp) {
+      throw new Error(
+        "Refusing to run real-Postgres tests on the development cluster: role passwords are " +
+          "cluster-wide, so this would change app_user's password under the running app. " +
+          "Run `bun run test:pg` (a throwaway cluster) or point TEST_DATABASE_URL at a " +
+          "dedicated test server.",
+      );
+    }
+
     // The migration creates the role too, but it must exist (and be able to log
     // in) before the migration's grants can name it.
     await admin.query(`

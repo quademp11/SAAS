@@ -91,18 +91,19 @@ Both scripts read `.env.local` themselves. Reports go to
 
 ```sh
 bun test                                        # PGlite (nothing installed)
-TEST_DATABASE_URL=postgres://saas_owner:dev-only-owner-password@127.0.0.1:5432/saas_dev \
-  bun test                                      # real PostgreSQL 17
+bun run test:pg                                 # real PostgreSQL 17, throwaway cluster
 ```
 
-The real-Postgres run uses a throwaway schema per test process and connects as
-`app_user`. It is the only run that exercises the `pg` driver, two concurrency
+`test:pg` starts its own PostgreSQL 17 cluster in a temp directory on a free
+loopback port, runs the suite against it, then stops it and deletes it. The
+real-Postgres run uses a throwaway schema per test process and connects as
+`app_user`; it is the only run that exercises the `pg` driver, two concurrency
 tests that are skipped on PGlite, and server-side timezone behaviour.
 
-**After a real-Postgres test run, run `bun run dev:db` again.** Postgres role
-passwords are cluster-wide and the test harness changes `app_user`'s password
-for its run; `dev:db` restores the development password (and re-applies the
-seed, which is idempotent).
+The development database is never touched: role passwords are cluster-wide, so
+the harness refuses a cluster that also hosts `saas_dev` (or the database in
+`DATABASE_URL`) and tells you to use `test:pg`. `TEST_DATABASE_URL` still works
+for a dedicated test server, which is what CI uses for its service container.
 
 ## Other checks
 
