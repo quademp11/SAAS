@@ -6,6 +6,13 @@
 **Subscription billing:** US dollars via a merchant of record
 **Date:** 1 December 2026
 
+> **Hosting decision, 3 December 2026.** §10 assumes Vercel + Neon. The built
+> system is Docker Compose on one VPS with Postgres 17 in the same stack: the
+> app holds a long-lived `pg` pool, migrations and the app-role bootstrap run as
+> one-shot jobs, and the database must be reached as the non-owner `app_user`
+> with RLS forced. `docs/staging-runbook.md` is the single deploy path. Treat
+> the Vercel + Neon section as an alternative to re-plan, not as built work.
+
 This file replaces an earlier Pakistan-only draft (PKR pricing, manual JazzCash/Easypaisa payments, five prototype screens). The brief has changed to a global product with per-business currency and tax, USD subscription billing, and a separate vendor admin application, so the plan is rewritten rather than patched. Nothing in the old draft is being carried forward by accident.
 
 **How this document answers your 13 points.** The vendor admin panel needed its own section, so the numbering shifts after point 7:
