@@ -61,9 +61,10 @@ services:
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
       AUTH_CALLBACK_URL: ${AUTH_CALLBACK_URL}
       PADDLE_WEBHOOK_URL: ${PADDLE_WEBHOOK_URL}
-      # Caddy terminates TLS in front of this container, so its forwarded
-      # headers are the only ones the app should believe.
-      TRUSTED_PROXY: ${TRUSTED_PROXY:-1}
+      # Off unless set. Turn it on only when a proxy you control (the host's
+      # Caddy) terminates TLS in front of this container; this stack starts no
+      # proxy of its own.
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
