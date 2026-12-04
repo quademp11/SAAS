@@ -90,6 +90,10 @@ jobs:
           EMAIL_SANDBOX: "1"
           EMAIL_OUTBOX_DIR: /tmp/outbox
           EMAIL_CRON_SECRET: ci-email-cron-secret
+          # CI-only, 32 bytes of base64 for a throwaway database. The production
+          # startup check refuses to run without it; a real deployment keeps its
+          # key in the host's secret store.
+          SETTINGS_ENCRYPTION_KEY: Y2ktb25seS1zZXR0aW5ncy1lbmNyeXB0aW9uLWtleTE=
         run: |
           ./node_modules/.bin/next start -H 127.0.0.1 -p 3100 > /tmp/next.log 2>&1 &
           for i in $(seq 1 30); do

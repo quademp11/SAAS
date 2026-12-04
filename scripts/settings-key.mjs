@@ -39,14 +39,44 @@ if (command === "--generate") {
 }
 
 if (command === "--check") {
+  const ring = keyRing(env);
   const problems = keyRingProblems(env);
+  // A check with no key must fail: it is the operator's question "is this
+  // deployment able to read its secrets", and "no" is the answer.
+  if (!ring && problems.length === 0) {
+    problems.push(`${ENCRYPTION_KEY_ENV} is not set, so no stored secret can be read`);
+  }
   if (problems.length > 0) {
     for (const problem of problems) console.error(`FAIL ${problem}`);
     process.exit(1);
   }
-  const ring = keyRing(env);
-  console.log(`settings key ring: current key ${ring?.current.id ?? "(none)"}`);
-  if (ring?.previous) console.log(`  previous key ${ring.previous.id} (rotation in progress)`);
+  console.log(`settings key ring: current key ${ring.current.id}`);
+  if (ring.previous) console.log(`  previous key ${ring.previous.id} (rotation in progress)`);
+
+  // Step 5 of the rotation: every stored secret must decrypt with this ring.
+  const url = env.DATABASE_URL?.trim();
+  if (!url) {
+    console.log("no DATABASE_URL: the ring is valid, but no stored secret was checked");
+    process.exit(0);
+  }
+
+  const { Pool } = await import("pg");
+  const { secretIsOrphaned } = await import("../src/server/settings/crypto.ts");
+  const pool = new Pool({ connectionString: url, max: 1 });
+  try {
+    const rows = await pool.query("select key, value from platform_setting_versions where is_secret = true");
+    const orphaned = rows.rows.filter((row) => secretIsOrphaned(String(row.value), ring));
+    if (orphaned.length > 0) {
+      for (const row of orphaned) {
+        console.error(`FAIL ${row.key} needs a key that is no longer configured`);
+      }
+      console.error(`FAIL ${orphaned.length} stored secret(s) are unreadable with this key ring`);
+      process.exit(1);
+    }
+    console.log(`stored secrets: ${rows.rows.length} checked, all decrypt with a configured key`);
+  } finally {
+    await pool.end();
+  }
   process.exit(0);
 }
 
