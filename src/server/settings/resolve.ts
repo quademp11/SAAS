@@ -68,8 +68,10 @@ export function settingsReadProblems(): string[] {
 }
 
 async function dbRow(key: SettingKey, options: SettingsOptions) {
-  const db = options.db ?? database();
   try {
+    // `database()` itself throws in production when DATABASE_URL is missing;
+    // a build or prerender has no database and must fall back, not die here.
+    const db = options.db ?? database();
     return await activeSettingRow(db, key);
   } catch (error) {
     lastProblems.set(key, `the settings table could not be read (${error instanceof Error ? error.name : "error"})`);

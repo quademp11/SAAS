@@ -10,6 +10,11 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NODE_ENV !== "production") return;
+  // `next build` runs this module in its prerender workers. A build has no
+  // database and often no secrets; the checks belong to a running server, and
+  // gating them here is why a clean CI build (no .env.local) prerenders the
+  // static brand pages instead of dying on the missing encryption key.
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
 
   const { assertProductionEnvironment, assertProductionSettings } = await import("./server/env");
   assertProductionEnvironment();

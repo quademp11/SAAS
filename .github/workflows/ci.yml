@@ -21,19 +21,23 @@ jobs:
   admin:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: admin
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      # The admin app compiles shared modules from src/, and Node resolves their
+      # imports (pg, next) from the repository root, so both trees are installed.
+      - name: Install shared dependencies
+        run: bun install --frozen-lockfile
       - name: Install admin dependencies
+        working-directory: admin
         run: bun install --frozen-lockfile
       - name: Admin typecheck
+        working-directory: admin
         run: bun run typecheck
       - name: Admin build
+        working-directory: admin
         run: bun run build
 
   verify:
