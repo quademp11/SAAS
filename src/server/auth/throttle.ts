@@ -17,7 +17,14 @@ import type { Db } from "../db";
 import { TooManyRequestsError } from "../errors";
 import { hashToken, normalizeEmail } from "./tokens";
 
-export type ThrottleAction = "login" | "totp" | "signup" | "password_reset" | "verify_resend";
+export type ThrottleAction =
+  | "login"
+  | "totp"
+  | "signup"
+  | "password_reset"
+  | "verify_resend"
+  /** The separate admin app; its counters live in the same table. */
+  | "admin_login";
 
 type Rule = {
   /** Failures (or attempts) inside the window before a lock begins. */
@@ -34,6 +41,7 @@ export const THROTTLE_RULES: Readonly<Record<ThrottleAction, Rule>> = {
   signup: { limit: 10, windowSeconds: 60 * 60, baseLockSeconds: 5 * 60, maxLockSeconds: 60 * 60 },
   password_reset: { limit: 3, windowSeconds: 15 * 60, baseLockSeconds: 60, maxLockSeconds: 60 * 60 },
   verify_resend: { limit: 3, windowSeconds: 15 * 60, baseLockSeconds: 60, maxLockSeconds: 60 * 60 },
+  admin_login: { limit: 5, windowSeconds: 15 * 60, baseLockSeconds: 30, maxLockSeconds: 15 * 60 },
 };
 
 export type ThrottleIdentifier = { email?: string | null; ip?: string | null };

@@ -64,16 +64,37 @@ if (command === "--check") {
   const { secretIsOrphaned } = await import("../src/server/settings/crypto.ts");
   const pool = new Pool({ connectionString: url, max: 1 });
   try {
-    const rows = await pool.query("select key, value from platform_setting_versions where is_secret = true");
+    // The active rows are what the app serves; a rotation only rewrites those.
+    // Older versions are append-only history and stay encrypted with the key
+    // that wrote them, so a rollback across a rotation needs that key too.
+    const rows = await pool.query(
+      `select a.key, v.value
+         from platform_settings_active a
+         join platform_setting_versions v on v.key = a.key and v.version = a.version
+        where v.is_secret = true`,
+    );
     const orphaned = rows.rows.filter((row) => secretIsOrphaned(String(row.value), ring));
     if (orphaned.length > 0) {
       for (const row of orphaned) {
         console.error(`FAIL ${row.key} needs a key that is no longer configured`);
       }
-      console.error(`FAIL ${orphaned.length} stored secret(s) are unreadable with this key ring`);
+      console.error(`FAIL ${orphaned.length} active secret(s) are unreadable with this key ring`);
       process.exit(1);
     }
-    console.log(`stored secrets: ${rows.rows.length} checked, all decrypt with a configured key`);
+    const historical = await pool.query(
+      `select count(*)::int as count
+         from platform_setting_versions v
+        where v.is_secret = true
+          and not exists (
+            select 1 from platform_settings_active a where a.key = v.key and a.version = v.version
+          )`,
+    );
+    console.log(
+      `active secrets: ${rows.rows.length} checked, all decrypt with a configured key` +
+        (Number(historical.rows[0]?.count ?? 0) > 0
+          ? `; ${historical.rows[0].count} historical version(s) still need the key that wrote them`
+          : ""),
+    );
   } finally {
     await pool.end();
   }
