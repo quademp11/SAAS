@@ -456,50 +456,6 @@ export const plans: Plan[] = [
   },
 ];
 
-export const adminPlans = [
-  {
-    id: "starter",
-    name: "Starter",
-    monthly: 14,
-    annual: 140,
-    status: "Active",
-    subscribers: 186,
-    mrr: 2_604,
-    paddle: "pri_01hx9a…",
-    trial: 10,
-  },
-  {
-    id: "growth",
-    name: "Growth",
-    monthly: 29,
-    annual: 290,
-    status: "Active",
-    subscribers: 412,
-    mrr: 11_948,
-    paddle: "pri_01hx9b…",
-    trial: 10,
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    monthly: 59,
-    annual: 590,
-    status: "Active",
-    subscribers: 94,
-    mrr: 5_546,
-    paddle: "pri_01hx9c…",
-    trial: 10,
-  },
-];
-
-export const adminBusinesses = [
-  { name: "Marwa Trading", country: "AE", plan: "Growth", status: "Trialing", days: 8 },
-  { name: "Noor Pharmacy", country: "AE", plan: "Pro", status: "Active", days: null },
-  { name: "Cedar Salon", country: "SA", plan: "Starter", status: "Active", days: null },
-  { name: "Karachi Books", country: "PK", plan: "Starter", status: "Past due", days: null },
-  { name: "Gulf Hardware", country: "AE", plan: "Growth", status: "Active", days: null },
-];
-
 export function productBySku(sku: string) {
   return products.find((p) => p.sku === sku);
 }

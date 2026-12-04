@@ -12,7 +12,6 @@ const screens = [
   ["report", "/reports"],
   ["onboarding", "/onboarding"],
   ["pricing", "/pricing"],
-  ["admin-plans", "/admin/plans"],
   ["design-system", "/design"],
   ["auth-signup", "/signup"],
   ["auth-login", "/login"],

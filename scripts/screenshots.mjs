@@ -19,7 +19,6 @@ const screens = [
     },
   },
   { name: "pricing", path: "/pricing" },
-  { name: "admin-plans", path: "/admin/plans" },
   { name: "design-system", path: "/design" },
 ];
 

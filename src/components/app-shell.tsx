@@ -92,7 +92,6 @@ const commands = [
   { label: "Inventory", hint: "Products and stock", href: "/inventory", icon: Package },
   { label: "Reports", hint: "Profit & loss", href: "/reports", icon: BarChart3 },
   { label: "Plans and pricing", hint: "Subscription", href: "/pricing", icon: ReceiptText },
-  { label: "Admin · Plans", hint: "Vendor panel", href: "/admin/plans", icon: Settings },
   { label: "Design system", hint: "Tokens and components", href: "/design", icon: Sparkles },
 ];
 

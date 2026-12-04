@@ -181,7 +181,71 @@ Drain the email queue every minute, on the host:
 10. Restart the app container; existing sessions still resolve (they live in
     Postgres, not memory).
 
-## 5. What staging still cannot do
+## 5. The admin app: local setup, recovery and operations notes
+
+### Local setup in one command
+
+From the repository root, on Windows or anything else:
+
+```sh
+bun run dev:admin
+```
+
+It starts (or reuses) the development database exactly as `bun run dev:db`,
+gives `admin_app` its development login, writes `admin/.env.local` (admin DSN,
+a stable development encryption key, local outbox) and creates the first admin
+if there is none, printing the password and TOTP secret **once**. Then:
+
+```sh
+cd admin && bun run dev      # http://127.0.0.1:3200
+```
+
+Re-running `bun run dev:admin` does not create a second admin. Pass
+`--email you@example.com` to choose the first admin's address, and `--skip-db`
+when the database is already running.
+
+### Recovery for an existing admin
+
+There is no password or 2FA reset in the admin UI, by design. The break-glass
+command needs direct database access, prints the new values once and revokes
+every session for that admin:
+
+```sh
+cd admin
+ADMIN_DATABASE_URL="postgres://admin_app:<password>@db:5432/<db>" bun run admin:recover -- \
+  --email you@example.com --reset-totp --reset-password
+```
+
+- It must connect as `admin_app`; any other role is refused.
+- It refuses `NODE_ENV=production` without `--allow-production`, and a
+  non-loopback database without `--allow-remote`.
+- It writes an `admin_events` row with action `recovery`, the fields changed and
+  the number of sessions revoked. It never re-enables a disabled admin.
+- Prove identity out of band first. The command is not authentication.
+
+### Operations notes
+
+- **Keep `SETTINGS_ENCRYPTION_KEY_PREVIOUS` until old versions can no longer be
+  rolled back.** `settings:rotate --apply` rewrites the *active* version only;
+  history is append-only. Rolling back to a version written before the rotation
+  needs the previous key, or the secret cannot be decrypted and the publish is
+  refused.
+- **Keep an offline copy of the current key.** The key is not in the database
+  and cannot be recovered from it. Store it in the host's secret manager and in
+  an offline vault; losing it means re-entering every stored secret, and a
+  restore of an old database backup without the matching old key leaves those
+  secrets unreadable.
+- **If the key is lost:** the server refuses to start in production. Generate a
+  new key, set it as `SETTINGS_ENCRYPTION_KEY`, start, and re-enter each secret
+  through the admin app (the old ciphertext stays in history but is unreadable).
+  Non-secret settings are unaffected.
+- **Rotation with history:** after rotating, `bun run settings:check` reports any
+  historical version that still needs the outgoing key. That is expected; it is
+  not a failure of the active secret.
+- **Backups** must contain the database *and* the key material, separately. A
+  restored database without its key has unreadable secrets.
+
+## 6. What staging still cannot do
 
 - **No real email.** Sandbox outbox only; a real user cannot verify or reset
   without someone reading the outbox.

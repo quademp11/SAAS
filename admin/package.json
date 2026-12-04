@@ -8,6 +8,7 @@
     "start": "next start --hostname 127.0.0.1 --port 3200",
     "typecheck": "tsc --noEmit",
     "admin:bootstrap": "bun scripts/bootstrap-admin.mjs",
+    "admin:recover": "bun scripts/recover-admin.mjs",
     "test:a11y": "bun scripts/a11y.mjs",
     "test:keyboard": "bun scripts/keyboard.mjs"
   },

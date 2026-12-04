@@ -14,6 +14,7 @@
     "settings:rotate": "bun scripts/settings-rotate.mjs",
     "dev:db": "bun scripts/dev-db.mjs",
     "dev:db:stop": "bun scripts/dev-db.mjs --stop",
+    "dev:admin": "bun scripts/dev-admin.mjs",
     "db:migrate": "bun scripts/migrate.mjs",
     "db:bootstrap-role": "bun scripts/bootstrap-role.mjs",
     "test:brand": "bun scripts/brand-guard.mjs",

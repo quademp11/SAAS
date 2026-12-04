@@ -80,17 +80,7 @@ await step("ledger: receive payment clears the balance and adds a ledger row", a
   assert.ok(await page.getByText("01 Dec 2026").first().isVisible());
 });
 
-/* --------------------------------------------- 3. change a plan price */
-await step("admin: edit a plan price and publish a new version", async () => {
-  await page.goto(`${base}/admin/plans`);
-  const monthly = page.getByLabel("Monthly (USD)");
-  await monthly.fill("32");
-  await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await page.getByText(/v5 published/).waitFor();
-  assert.equal(await monthly.inputValue(), "32");
-});
-
-/* ------------------------------------------------------- 4. switch theme */
+/* ------------------------------------------------------- 3. switch theme */
 await step("preferences: dark theme applies and persists after reload", async () => {
   await page.goto(`${base}/dashboard`);
   await page.getByRole("button", { name: "Switch to dark theme" }).click();

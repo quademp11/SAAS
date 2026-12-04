@@ -73,6 +73,34 @@ curl -X POST -H "x-email-cron-secret: dev-email-cron-secret" \
 `bun run dev` loads `.env.local`, so the worker secret matches. Reading the link
 from the outbox page is the only way to verify an account locally.
 
+## The admin app (local)
+
+The vendor admin app lives in `admin/` and is a separate deployment with its own
+login, mandatory TOTP and its own database role. One command sets it up on
+Windows or anything else:
+
+```sh
+bun run dev:admin      # database, admin_app role, first admin, admin/.env.local
+cd admin && bun run dev
+```
+
+`bun run dev:admin` prints the admin URL (http://127.0.0.1:3200) and, when it
+creates the first account, a password and TOTP secret **shown once**. Add the
+`otpauth://` URI to an authenticator app before signing in. Running it again does
+not create a second admin. Use `--email you@example.com` to choose the address
+and `--skip-db` if the database is already up.
+
+If an existing admin loses their password or authenticator:
+
+```sh
+cd admin
+bun run admin:recover -- --email you@example.com --reset-totp --reset-password
+```
+
+That command needs `ADMIN_DATABASE_URL` (the `admin_app` role), refuses
+production without `--allow-production`, revokes every session for that admin and
+records the reset in `admin_events`. See `docs/staging-runbook.md` §5.
+
 ## The full auth journey
 
 With `bun run dev:db` and `bun run dev` running:
