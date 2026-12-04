@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { BrandMark, Wordmark } from "@/components/app-shell";
-import { brand } from "@/lib/brand";
+import { resolveBrand } from "@/server/settings/resolve";
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  const view = await resolveBrand();
   return (
     <main className="min-h-dvh bg-[var(--surface-1)] px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto w-full max-w-[420px]">
@@ -15,7 +16,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </Link>
         <div className="card card-pad">{children}</div>
         <p className="mt-6 text-center text-[11.5px] text-muted">
-          Need help? {brand.supportEmail}
+          Need help? {view.supportEmail}
         </p>
       </div>
     </main>

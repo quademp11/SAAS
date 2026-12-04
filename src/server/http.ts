@@ -146,6 +146,22 @@ export function clearSessionCookie(response: NextResponse): NextResponse {
 }
 
 /**
+ * Startup warnings about proxy trust. A production server with TRUSTED_PROXY off
+ * has no client address at all, so per-IP rate limiting is blind — either there
+ * is no proxy and nobody can be told apart, or a proxy exists and every request
+ * looks like the proxy. Say so once at startup rather than discovering it later.
+ */
+export function proxyTrustProblems(env: Record<string, string | undefined> = process.env): string[] {
+  if (env.NODE_ENV !== "production") return [];
+  if (trustProxy(env)) return [];
+  return [
+    "TRUSTED_PROXY is off: clientIp is null, so per-IP rate limiting is blind. " +
+      "Set it (e.g. TRUSTED_PROXY=1) when a proxy you control terminates TLS in front of the app; " +
+      "leave it off only when the app is not reachable from the internet directly.",
+  ];
+}
+
+/**
  * The client's address for rate limiting and audit rows. `x-forwarded-for` is
  * believed only behind a trusted proxy, for the same reason as above: anyone
  * can send it, and a forged value would let one client spend another's limit.

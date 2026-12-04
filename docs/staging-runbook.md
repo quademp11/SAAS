@@ -31,9 +31,13 @@ Create each item before moving to the next; later steps need the earlier ones.
 4. **A registered legal entity name.** `NEXT_PUBLIC_LEGAL_ENTITY` must not be
    the placeholder; the production build refuses it. If the entity is not
    registered yet, staging cannot be built — that is deliberate.
-5. **A TLS terminator.** Caddy on the host with two lines of config is enough:
-   it obtains and renews certificates for `staging.<your-domain>` and proxies
-   to `127.0.0.1:3000`. The app container binds loopback only.
+5. **No published app port.** The stack's `caddy` service is the only thing
+   with published ports (80/443) and the only route to the app; `app` exposes
+   `3000` to the compose network only. `deploy/Caddyfile` obtains and renews the
+   certificate for `STAGING_HOST` and proxies to `app:3000`. Set
+   `STAGING_HOST=staging.<your-domain>`. Do not add a port mapping for `app`
+   "just to test": that route skips the proxy and the same-origin checks see
+   the wrong host.
 6. **Secrets on the host.** `/srv/app/.env.staging`, mode `0600`, owned by the
    deploy user, never committed. `.env.staging` is gitignored.
 
@@ -64,7 +68,7 @@ Proxy trust:
 
 | Variable | Value |
 | --- | --- |
-| `TRUSTED_PROXY` | `1` — set **only** when Caddy (or another proxy you control) is in front of the app and adds `x-forwarded-host` / `x-forwarded-proto` / `x-forwarded-for`. Leave it unset for direct access. |
+| `TRUSTED_PROXY` | The compose file sets `1` because its `caddy` service is the only route to the app. Set it **only** when a proxy you control adds `x-forwarded-host` / `x-forwarded-proto` / `x-forwarded-for`. If you ever run the app without a proxy, remove it. |
 
 With `TRUSTED_PROXY` unset the same-origin check compares `Origin` with the
 `Host` header the client sent, and the client address for rate limiting is not
@@ -72,6 +76,11 @@ taken from `x-forwarded-for`. That is deliberate: those headers are supplied by
 the caller, so trusting them without a proxy lets a forged request claim any
 origin (bypassing the CSRF check) or spend someone else's rate limit. Turning it
 on without a proxy in front is the same hole.
+
+The production server prints a startup warning when `TRUSTED_PROXY` is off: the
+client address is then unknown, so per-IP rate limiting is blind. That is the
+correct state for an app no one can reach directly, and an incomplete one for
+anything else.
 
 Email — staging is a sandbox until a real provider exists:
 
@@ -81,6 +90,36 @@ Email — staging is a sandbox until a real provider exists:
 | `EMAIL_SANDBOX` | `1` (without it the production server refuses to start) |
 | `EMAIL_OUTBOX_DIR` | `/var/lib/app/outbox` — mount it as a volume so messages survive a restart |
 | `EMAIL_CRON_SECRET` | 32+ random characters; the cron endpoint refuses everything without it |
+
+Platform settings key — the application key for stored secrets:
+
+| Variable | Staging value |
+| --- | --- |
+| `SETTINGS_ENCRYPTION_KEY` | `bun run settings:keygen` prints one 32-byte base64 key. Put it in the host's secret store and keep an offline copy. The production server refuses to start without it. |
+| `SETTINGS_ENCRYPTION_KEY_PREVIOUS` | Only during a rotation, below. |
+
+It is never stored in the database, never committed and never logged. If it is
+lost, the settings themselves survive but every secret (currently the email API
+key) must be entered again; there is no recovery from the ciphertext.
+
+**Rotation**, exactly this order:
+
+1. `bun run settings:keygen` → the new key.
+2. Put the old key in `SETTINGS_ENCRYPTION_KEY_PREVIOUS` and the new key in
+   `SETTINGS_ENCRYPTION_KEY`, then restart. Reads still work: the previous key
+   decrypts what is stored.
+3. `bun run settings:rotate --apply` once (it prints counts only) rewrites
+every secret with the new key and appends audit rows.
+4. Remove `SETTINGS_ENCRYPTION_KEY_PREVIOUS` and restart.
+5. `bun run settings:check` fails if any stored secret still needs a key that
+   is no longer configured.
+
+Brand and email values live in platform settings (database first, then the
+environment, then the registry default). Changing the support address, From
+header or provider is a settings change from the admin app, not an environment
+edit; `DATABASE_URL` and the key above are the only settings that never come
+from that store. Until the admin UI exists (step 4), the audited service in
+`src/server/settings/store.ts` is the only writer.
 
 **There is no real email delivery.** The outbox writes one JSON file per
 message; verification and reset links must be read from that directory (or the
@@ -98,7 +137,8 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --bui
 
 The stack orders itself: Postgres healthy → `migrate` applies
 `db/migrations/*.sql` as the owner → `bootstrap-role` gives `app_user` its login
-password → `app` starts on `127.0.0.1:3000`. Caddy is the only thing exposed.
+password → `app` and `caddy` start. `caddy` is the only thing exposed; `app`
+has no published port.
 
 Drain the email queue every minute, on the host:
 
@@ -111,7 +151,12 @@ Drain the email queue every minute, on the host:
 
 1. `docker compose --env-file .env.staging -f docker-compose.staging.yml ps`
    shows `postgres`, `app` and both one-shot jobs exited 0.
-2. `docker compose logs app` has no `Refusing to start` line.
+2. `docker compose logs app` has no `Refusing to start` line. A missing
+   `SETTINGS_ENCRYPTION_KEY` or a provider that cannot deliver stops it here.
+3. `bun run settings:check` passes on the host with the same key.
+4. `curl -sI http://<the VPS public IP>/login` answers 301/308 to https, and
+   `curl -sI http://app:3000` from the host fails — the app is not reachable
+   without Caddy.
 3. `curl -s https://staging.<your-domain>/api/auth/session` → 401 with
    `{"error":{"code":"unauthenticated"…}}`.
 4. `curl -s https://staging.<your-domain>/login` → 200, and the page renders.

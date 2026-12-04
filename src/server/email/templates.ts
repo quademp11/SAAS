@@ -1,23 +1,37 @@
 /**
- * The two transactional email templates. Every brand-bearing value comes from
- * `src/lib/brand.ts` — the product name, the sender, the support address and
- * the app URL. Nothing here spells the brand out, so the brand guard stays
- * clean and a rename needs no edit in this file.
+ * The two transactional email templates.
+ *
+ * Brand values arrive as a `BrandView` resolved on the server from platform
+ * settings (database, then environment, then default), so an operator can change
+ * the support address or the app URL without a deploy. Nothing here spells the
+ * brand out: the name comes from the same place the rest of the app gets it.
+ *
+ * The view is optional so a caller that has no database (a script or a unit
+ * test) still gets the build-time values, exactly as before.
  */
 
 import { brand } from "@/lib/brand";
+import type { BrandView } from "@/server/settings/resolve";
 import { escapeHtml } from "./render";
 import type { RenderedEmail } from "./types";
 
+/** The subset of the brand these templates render. */
+export type EmailBrand = Pick<BrandView, "name" | "supportEmail" | "appUrl">;
+
+/** Build-time values, used only when no resolved view is supplied. */
+export function staticEmailBrand(): EmailBrand {
+  return { name: brand.name, supportEmail: brand.supportEmail, appUrl: brand.urls.app };
+}
+
 /** Build an absolute link on the app origin. */
-function appLink(pathname: string, token: string): string {
-  const url = new URL(pathname, brand.urls.app);
+function appLink(pathname: string, token: string, view: EmailBrand): string {
+  const url = new URL(pathname, view.appUrl);
   url.searchParams.set("token", token);
   return url.toString();
 }
 
 /** Shared frame: one white card on a light page, readable in any mail client. */
-function layout(title: string, bodyHtml: string): string {
+function layout(title: string, bodyHtml: string, view: EmailBrand): string {
   return [
     "<!DOCTYPE html>",
     '<html lang="en">',
@@ -32,7 +46,7 @@ function layout(title: string, bodyHtml: string): string {
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px">',
     '<tr><td style="padding:32px">',
     bodyHtml,
-    `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e7eb;font-size:13px;line-height:1.5;color:#9ca3af">${escapeHtml(brand.name)} &middot; ${escapeHtml(brand.supportEmail)}</p>`,
+    `<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e7eb;font-size:13px;line-height:1.5;color:#9ca3af">${escapeHtml(view.name)} &middot; ${escapeHtml(view.supportEmail)}</p>`,
     "</td></tr>",
     "</table>",
     "</td></tr>",
@@ -55,9 +69,13 @@ function muted(text: string): string {
 }
 
 /** "Confirm your address" — sent on signup and on verification resend. */
-export function verificationEmail(token: string, name: string): RenderedEmail {
-  const link = appLink("/verify-email", token);
-  const subject = `Confirm your ${brand.name} account`;
+export function verificationEmail(
+  token: string,
+  name: string,
+  view: EmailBrand = staticEmailBrand(),
+): RenderedEmail {
+  const link = appLink("/verify-email", token, view);
+  const subject = `Confirm your ${view.name} account`;
 
   return {
     template: "verification",
@@ -65,30 +83,31 @@ export function verificationEmail(token: string, name: string): RenderedEmail {
     text: [
       `Hi ${name},`,
       "",
-      `Thanks for signing up for ${brand.name}. Confirm your email address by opening this link:`,
+      `Thanks for signing up for ${view.name}. Confirm your email address by opening this link:`,
       "",
       link,
       "",
       "The link expires in 24 hours. If you did not sign up, you can ignore this message.",
       "",
-      `${brand.name} · ${brand.supportEmail}`,
+      `${view.name} · ${view.supportEmail}`,
     ].join("\n"),
     html: layout(
       subject,
       [
         paragraph(`Hi ${name},`),
-        paragraph(`Thanks for signing up for ${brand.name}. Confirm your email address to finish.`),
+        paragraph(`Thanks for signing up for ${view.name}. Confirm your email address to finish.`),
         button(link, "Confirm email address"),
         muted("The link expires in 24 hours. If you did not sign up, you can ignore this message."),
       ].join("\n"),
+      view,
     ),
   };
 }
 
 /** "Choose a new password" — sent by the forgot-password form. */
-export function resetEmail(token: string, name: string): RenderedEmail {
-  const link = appLink("/reset-password", token);
-  const subject = `Reset your ${brand.name} password`;
+export function resetEmail(token: string, name: string, view: EmailBrand = staticEmailBrand()): RenderedEmail {
+  const link = appLink("/reset-password", token, view);
+  const subject = `Reset your ${view.name} password`;
 
   return {
     template: "reset",
@@ -96,24 +115,25 @@ export function resetEmail(token: string, name: string): RenderedEmail {
     text: [
       `Hi ${name},`,
       "",
-      `Someone asked to reset the password for your ${brand.name} account. Choose a new one here:`,
+      `Someone asked to reset the password for your ${view.name} account. Choose a new one here:`,
       "",
       link,
       "",
       "The link expires in 30 minutes. If you did not ask for this, ignore this message — your password will not change.",
       "",
-      `${brand.name} · ${brand.supportEmail}`,
+      `${view.name} · ${view.supportEmail}`,
     ].join("\n"),
     html: layout(
       subject,
       [
         paragraph(`Hi ${name},`),
-        paragraph(`Someone asked to reset the password for your ${brand.name} account.`),
+        paragraph(`Someone asked to reset the password for your ${view.name} account.`),
         button(link, "Choose a new password"),
         muted(
           "The link expires in 30 minutes. If you did not ask for this, ignore this message — your password will not change.",
         ),
       ].join("\n"),
+      view,
     ),
   };
 }

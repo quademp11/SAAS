@@ -27,6 +27,13 @@ import { pgDb, type Db } from "../../src/server/db";
 export type TestDatabase = {
   db: Db;
   pg: PGlite | null;
+  /**
+   * The owner/migrator connection: the stand-in for the admin app in step 2.
+   * Platform settings writes are granted to `admin_app` and the migrator, never
+   * to `app_user`, so tests that publish use this connection and tests that
+   * read use `db`.
+   */
+  platform: Db;
   /** Run raw SQL as the app role (still inside RLS). */
   exec(sql: string): Promise<void>;
   backend: "pglite" | "postgres";
@@ -115,6 +122,41 @@ export async function migrationSql(): Promise<string> {
   return parts.join("\n\n");
 }
 
+/**
+ * The owner connection for PGlite. The suite's sessions run as `app_user`, so
+ * each call resets the role, runs, and switches back. PGlite has a single
+ * connection: this is safe because the tests are sequential per file and this
+ * wrapper never overlaps another statement.
+ */
+function pgliteOwnerDb(pg: PGlite): Db {
+  const asOwner = async <T>(fn: () => Promise<T>): Promise<T> => {
+    await pg.exec("reset role");
+    try {
+      return await fn();
+    } finally {
+      await pg.exec("set role app_user");
+    }
+  };
+
+  return {
+    async query(text, values) {
+      return asOwner(async () => (await pg.query(text, values as unknown[] | undefined)).rows as never[]);
+    },
+    async transaction(fn) {
+      return asOwner(() =>
+        pg.transaction(async (tx) =>
+          fn({
+            async query(text, values) {
+              return (await tx.query(text, values as unknown[] | undefined)).rows as never[];
+            },
+          }),
+        ),
+      );
+    },
+    async close() {},
+  };
+}
+
 export function pgliteDb(pg: PGlite): Db {
   return {
     async query(text, values) {
@@ -149,6 +191,7 @@ async function freshPgliteDatabase(): Promise<TestDatabase> {
   return {
     pg,
     db,
+    platform: pgliteOwnerDb(pg),
     backend: "pglite",
     async exec(statement: string) {
       await pg.exec(statement);
@@ -239,8 +282,20 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
     throw error;
   }
 
+  const ownerUrl = new URL(ADMIN_URL);
+  const platform = pgDb({
+    host: ownerUrl.hostname,
+    port: Number(ownerUrl.port || 5432),
+    database: decodeURIComponent(ownerUrl.pathname.replace(/^\//, "")),
+    user: decodeURIComponent(ownerUrl.username),
+    password: decodeURIComponent(ownerUrl.password),
+    options: `-c search_path=${SCHEMA}`,
+    max: 2,
+  });
+
   return {
     db,
+    platform,
     pg: null,
     backend: "postgres",
     async exec(statement: string) {

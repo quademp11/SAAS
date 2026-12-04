@@ -1,14 +1,10 @@
 /**
- * Email provider policy: which provider is selected, and whether that is
- * acceptable for a production server.
+ * Email provider policy. Which provider is selected is a platform setting, so
+ * this module judges a resolved configuration rather than reading the
+ * environment itself; see ./config.ts (step 2) and ./provider.ts.
  *
- * This module is deliberately free of filesystem imports. The startup
- * environment check (`src/server/env.ts`, reached from `src/instrumentation.ts`)
- * imports it, and that module is bundled for both the Node and edge runtimes;
- * pulling `node:fs` in there breaks the development build.
- *
- * The provider implementations live in `provider.ts` (selection) and
- * `outbox.ts` (the sandbox writer).
+ * It stays free of filesystem and database imports: the startup environment
+ * check and the tests import it, and it must not drag a driver in.
  */
 
 import type { EmailProvider } from "./types";
@@ -20,9 +16,13 @@ import type { EmailProvider } from "./types";
  */
 export const realProviders: Record<string, EmailProvider> = {};
 
-export function emailProviderName(env: NodeJS.ProcessEnv = process.env): string {
-  return (env.EMAIL_PROVIDER?.trim() || "outbox").toLowerCase();
-}
+/** The configuration the provider selection and the startup checks judge. */
+export type EmailConfig = {
+  provider: string;
+  sandbox: boolean;
+  outboxDir: string;
+  apiKeyPresent: boolean;
+};
 
 /**
  * Problems that must stop a production server from starting.
@@ -32,21 +32,23 @@ export function emailProviderName(env: NodeJS.ProcessEnv = process.env): string 
  * (EMAIL_SANDBOX=1) *and* it has a directory to write to — that writes mail to
  * disk where it can be read, rather than silently dropping it.
  */
-export function emailProviderProblems(env: NodeJS.ProcessEnv = process.env): string[] {
+export function emailConfigProblems(
+  config: EmailConfig,
+  env: Record<string, string | undefined> = process.env,
+): string[] {
   if (env.NODE_ENV !== "production") return [];
 
   const problems: string[] = [];
-  const name = emailProviderName(env);
-  const dir = env.EMAIL_OUTBOX_DIR?.trim();
-  const sandboxDir = dir && dir !== "/dev/null" ? dir : null;
+  const name = config.provider.trim().toLowerCase();
+  const sandboxDir = config.outboxDir && config.outboxDir !== "/dev/null" ? config.outboxDir : null;
 
-  if (!env.EMAIL_PROVIDER?.trim()) {
-    problems.push("EMAIL_PROVIDER is required in production");
+  if (!name) {
+    problems.push("email.provider is required in production");
   } else if (!realProviders[name]) {
-    const sandbox = name === "outbox" && env.EMAIL_SANDBOX === "1" && sandboxDir;
+    const sandbox = name === "outbox" && config.sandbox && sandboxDir;
     if (!sandbox) {
       problems.push(
-        `EMAIL_PROVIDER "${name}" cannot deliver mail in production (no real provider exists yet); set a real provider, or declare EMAIL_SANDBOX=1 with EMAIL_OUTBOX_DIR for a sandbox deployment`,
+        `email.provider "${name}" cannot deliver mail in production (no real provider exists yet); set a real provider, or enable email.sandbox with email.outbox_dir for a sandbox deployment`,
       );
     }
   }

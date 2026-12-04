@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { t } from "@/lib/brand";
+import { resolveBrand } from "@/server/settings/resolve";
 import "./globals.css";
 
 const inter = Inter({
@@ -9,10 +10,20 @@ const inter = Inter({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: t("meta.title"),
-  description: t("meta.description"),
-};
+/**
+ * Metadata carries the brand, and platform settings decide the brand at runtime.
+ * Reading them per request is what makes a settings change visible without a
+ * deploy, so the segment is dynamic rather than prerendered with build-time text.
+ */
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const view = await resolveBrand();
+  return {
+    title: `${view.name} — business management prototype`,
+    description: t("meta.description"),
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [

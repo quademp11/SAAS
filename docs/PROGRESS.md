@@ -355,3 +355,69 @@ Five commits, in order, each with its own check:
 ## Platform settings
 
 `docs/platform-settings.md` is written and waiting for approval. It is a plan only: registry shape, AES-256-GCM secrets with an environment-only key and rotation, immutable versions with rollback, the runtime read path, check buttons, the go-live checklist, and the separate `admin/` app with its own login and mandatory 2FA. It also states the one real limitation up front: `NEXT_PUBLIC_*` values are compiled into the client bundle, so a registry change cannot alter client-rendered brand text until a later step (§6.3 of that file). Nothing from it has been built, and steps 1–2 stop for review before any admin UI.
+
+## Platform settings — steps 1 and 2
+
+Built from the approved plan, and stopped there: the admin UI and steps 3–7 are not started.
+
+| Decision | Where it lives now |
+| --- | --- |
+| 1. Own admin app, role, login, 2FA | `admin_app` exists as a nologin role with write grants (`db/migrations/0006_platform_settings.sql`). The app and UI are step 3–4. `canUsePlatformSettings` is owner-only *and* requires enrolled 2FA. |
+| 2. Database > environment > default; guards | `src/server/settings/resolve.ts` in that order; `store.ts` validates on write and read; dangerous settings need `confirm: true` and a passing check within 24 hours; `rollbackSetting` is one call. `DATABASE_URL` and `SETTINGS_ENCRYPTION_KEY` are not in the registry at all. |
+| 3. Key in the host, rotation | `SETTINGS_ENCRYPTION_KEY` + `_PREVIOUS`, `bun run settings:keygen` / `settings:check` / `settings:rotate --apply`; runbook has the procedure and what a lost key costs. |
+| 4. No real secret yet | No secret exists in any environment; tests use a fake key (`fake-provider-api-key-…`). |
+| 5. Server-rendered brand | Root metadata, privacy, terms and the auth layout resolve the brand per request; email templates take the resolved view. Client bundle limitation is recorded below. |
+| 6. Owner-only | `canUsePlatformSettings` and `assertPlatformSettingsOwner`; the support/finance/viewer matrix is tested. |
+
+What exists: a registry of 10 keys (brand + email) with per-key validation and no
+write path for anything not in it; AES-256-GCM secrets with a fresh IV, the setting
+name as AAD and a key id that is safe to log; append-only versions, active pointer,
+audit rows that never contain a value, check rows; a resolution cache keyed by
+version; the publish/rollback engine; and the startup checks. The product app's role
+has `SELECT` only on the settings tables and cannot write them.
+
+### Checks actually run
+
+- `bun test` — 120 pass, 2 skip, 0 fail (19 of them are `tests/settings.test.ts`).
+- `bun run test:pg` — 122 pass, 0 fail; the write path works on real Postgres too.
+- `bun run typecheck` — pass.
+- `bun run build` — pass. Every route is now `ƒ (Dynamic)`: metadata reads
+  platform settings per request, which is what makes a brand change visible
+  without a deploy, at the cost of server-rendering every page.
+- `bun run test:a11y` against that build — 84 runs, 0 findings.
+- `bun run test:keyboard` — 3 flags, all pre-existing in the committed
+  `docs/a11y/keyboard.json`: `/verify-email` has only 2 focus stops and
+  `/reset-password` 4 (3 unique); the skip link is first on 6 of 14 screens.
+  They are not caused by this round and are not fixed here.
+- The production startup guard was observed: `next start` with
+  `NODE_ENV=production`, no `SETTINGS_ENCRYPTION_KEY` and `EMAIL_PROVIDER=outbox`
+  refused with both reasons, and the request answered 500. The same build with
+  `EMAIL_SANDBOX=1`, an outbox directory and a generated key served pages and
+  `/privacy` rendered `support@growza.test` from the environment fallback.
+- The `TRUSTED_PROXY` off warning printed at startup as specified.
+
+### Not verified
+
+- **The admin UI and admin authentication do not exist.** Settings are changed
+  only through `publishSetting` / `rollbackSetting` in code, exercised by tests.
+  Nothing in the product app can call them, and `admin_app` cannot log in yet.
+- **No client-bundle brand runtime.** `pricing` and `design` (both `"use client"`)
+  still import the build-time `brand`; a database change does not reach them. The
+  fix — passing the resolved brand from a server component or an endpoint — is
+  the pending item, not done. `brand.domain` is also still environment-only.
+- **No real email provider and no real secret.** The outbox is the only
+  provider; `email.api_key` has never held a real key, so decrypting a
+  production secret was never exercised outside the fake value.
+- **The rotation script has not run against a real database with a real secret.**
+  Rotation is proven by unit tests (`reencryptSecret`, previous-key decrypt,
+  orphan detection) and copies the publish pattern, but
+  `bun run settings:rotate --apply` was not executed here.
+- **The Docker image was not built and the new Caddy service was not started.**
+  No Docker on this machine: `deploy/Caddyfile`, the compose proxy setup and the
+  "not reachable without Caddy" step are unverified. The production dependency
+  install they rely on was checked outside Docker in the previous round.
+- **CI has not run these commits yet.**
+- **Setting a value still needs a process restart or the 2-second cache window
+  to expire; there is no push channel to running servers.** Each server process
+  notices a publish within 2 seconds of its next read; that is a cache TTL, not
+  realtime.

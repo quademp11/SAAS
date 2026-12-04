@@ -1,19 +1,24 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal";
-import { brand, t } from "@/lib/brand";
+import { t } from "@/lib/brand";
+import { resolveBrand } from "@/server/settings/resolve";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: `${t("legal.privacy.title")} — ${brand.name}`,
+  title: `${t("legal.privacy.title")} — ${t("brand.name")}`,
   description: "Draft privacy notice for the prototype. Not for publication.",
 };
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  // Resolved per request from platform settings; see docs/platform-settings.md.
+  const view = await resolveBrand();
   return (
-    <LegalPage title={t("legal.privacy.title")} updated={t("legal.privacy.updated")}>
+    <LegalPage title={t("legal.privacy.title")} updated={t("legal.privacy.updated")} view={view}>
       <LegalSection heading="1. Who is responsible">
         <p>
-          {brand.legalName} is the placeholder controller for this prototype. The registered entity, address and data
-          protection contact will be confirmed before publication. Questions can go to {brand.supportEmail}.
+          {view.legalName} is the placeholder controller for this prototype. The registered entity, address and data
+          protection contact will be confirmed before publication. Questions can go to {view.supportEmail}.
         </p>
       </LegalSection>
 
@@ -69,7 +74,7 @@ export default function PrivacyPage() {
       <LegalSection heading="8. Your rights">
         <p>
           You can ask for access, correction, export, restriction or deletion of your personal data, and object to
-          processing. Write to {brand.supportEmail}. If your request concerns records inside a business you do not own,
+          processing. Write to {view.supportEmail}. If your request concerns records inside a business you do not own,
           the business owner is the controller and we will route the request to them.
         </p>
       </LegalSection>

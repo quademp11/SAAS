@@ -13,6 +13,7 @@ import { generateTotpSecret, verifyTotp } from "./totp";
 import { enqueue } from "../email/queue";
 import { nameFromEmail } from "../email/render";
 import { resetEmail, verificationEmail } from "../email/templates";
+import { resolveBrand } from "../settings/resolve";
 import {
   clearFailures,
   guard,
@@ -83,6 +84,8 @@ export async function signup(
   input: { email: string; password: string; ip?: string | null },
 ): Promise<{ userId: string; verificationToken: string }> {
   const identifier = { ip: input.ip ?? null };
+  // The From address, support address and app URL are platform settings now.
+  const brandView = await resolveBrand({ db });
   await guard(db, "signup", identifier);
   // Count every signup attempt from this address, not just the failed ones.
   await registerFailure(db, "signup", identifier);
@@ -104,7 +107,7 @@ export async function signup(
       );
       const verificationToken = await insertEmailToken(tx, userId, "verify_email", VERIFY_HOURS * 3600 * 1000);
       // Same transaction as the insert above: a rolled-back signup queues no email.
-      await enqueue(tx, { to: email, ...verificationEmail(verificationToken, nameFromEmail(email)) });
+      await enqueue(tx, { to: email, ...verificationEmail(verificationToken, nameFromEmail(email), brandView) });
       return { userId, verificationToken };
     });
   } catch (error) {
@@ -311,6 +314,7 @@ export async function resendVerification(
 ): Promise<{ token: string | null }> {
   const email = normalizeEmail(emailInput);
   const identifier = { email, ip };
+  const brandView = await resolveBrand({ db });
   await guard(db, "verify_resend", identifier);
   await registerFailure(db, "verify_resend", identifier);
 
@@ -331,7 +335,7 @@ export async function resendVerification(
     );
     const token = await insertEmailToken(tx, user.id, "verify_email", VERIFY_HOURS * 3600 * 1000);
     // Same transaction: a failed resend leaves the queue untouched.
-    await enqueue(tx, { to: email, ...verificationEmail(token, nameFromEmail(email)) });
+    await enqueue(tx, { to: email, ...verificationEmail(token, nameFromEmail(email), brandView) });
     return { token, userId: user.id };
   });
 
@@ -354,6 +358,7 @@ export async function requestPasswordReset(
 ): Promise<{ token: string | null }> {
   const email = normalizeEmail(emailInput);
   const identifier = { email, ip };
+  const brandView = await resolveBrand({ db });
   await guard(db, "password_reset", identifier);
   // Counted whether or not the address exists, so the throttle cannot be used
   // to probe for accounts.
@@ -369,7 +374,7 @@ export async function requestPasswordReset(
     await tx.query("select set_config('app.user_id', $1, true)", [user.id]);
     const token = await insertEmailToken(tx, user.id, "reset_password", RESET_MINUTES * 60 * 1000);
     // Same transaction: a failed request leaves the queue untouched.
-    await enqueue(tx, { to: email, ...resetEmail(token, nameFromEmail(email)) });
+    await enqueue(tx, { to: email, ...resetEmail(token, nameFromEmail(email), brandView) });
     return { token };
   });
 }

@@ -1,16 +1,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandMark, Wordmark } from "@/components/app-shell";
-import { brand, t } from "@/lib/brand";
+import { t } from "@/lib/brand";
 import { isPlaceholderLegalEntity } from "@/lib/brand-env";
+import type { BrandView } from "@/server/settings/resolve";
 
 /**
  * Visible while the legal entity is still the placeholder. A production build
  * cannot ship with that placeholder (scripts/env-check.mjs), so this notice can
  * only appear in development or a deliberate non-production build.
  */
-export function LegalDraftNotice() {
-  if (!isPlaceholderLegalEntity(brand.legalName)) return null;
+export function LegalDraftNotice({ legalName }: { legalName: string }) {
+  if (!isPlaceholderLegalEntity(legalName)) return null;
 
   return (
     <div
@@ -29,10 +30,13 @@ export function LegalDraftNotice() {
 export function LegalPage({
   title,
   updated,
+  view,
   children,
 }: {
   title: string;
   updated: string;
+  /** Resolved on the server from platform settings, not the build-time brand. */
+  view: BrandView;
   children: ReactNode;
 }) {
   return (
@@ -53,20 +57,20 @@ export function LegalPage({
         <h1 className="display text-[30px] font-semibold tracking-[-0.03em] text-ink">{title}</h1>
         <p className="mt-1 text-[11.5px] text-muted">{updated}</p>
 
-        <LegalDraftNotice />
+        <LegalDraftNotice legalName={view.legalName} />
 
         <div className="mt-7 space-y-6 text-[13px] leading-relaxed text-ink-2">{children}</div>
 
         <dl className="mt-10 grid gap-2 border-t border-line pt-5 text-[12px]">
           <div className="flex justify-between gap-4">
             <dt className="text-muted">{t("legal.entity.label")}</dt>
-            <dd className="text-end text-ink">{brand.legalName}</dd>
+            <dd className="text-end text-ink">{view.legalName}</dd>
           </div>
           <div className="flex justify-between gap-4">
             <dt className="text-muted">{t("legal.support.label")}</dt>
             <dd className="text-end">
-              <a href={`mailto:${brand.supportEmail}`} className="text-[var(--accent-soft-ink)] hover:underline">
-                {brand.supportEmail}
+              <a href={`mailto:${view.supportEmail}`} className="text-[var(--accent-soft-ink)] hover:underline">
+                {view.supportEmail}
               </a>
             </dd>
           </div>

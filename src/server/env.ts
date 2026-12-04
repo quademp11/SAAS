@@ -7,7 +7,7 @@
  */
 
 import { productionBrandEnvProblems } from "@/lib/brand-env";
-import { emailProviderProblems } from "./email/policy";
+import { settingsProblems } from "./settings/resolve";
 
 export class EnvironmentError extends Error {
   constructor(message: string) {
@@ -16,6 +16,7 @@ export class EnvironmentError extends Error {
   }
 }
 
+/** The synchronous half: what can be judged without touching the database. */
 export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env): void {
   if (env.NODE_ENV !== "production") return;
 
@@ -25,10 +26,22 @@ export function assertProductionEnvironment(env: NodeJS.ProcessEnv = process.env
     problems.push("DATABASE_URL is required in production");
   }
 
-  // Fail here rather than at the first queued message: a deployment with no
-  // real provider must not silently drop verification and reset emails.
-  problems.push(...emailProviderProblems(env));
+  if (problems.length > 0) {
+    throw new EnvironmentError(`Refusing to start: ${problems.join("; ")}`);
+  }
+}
 
+/**
+ * The settings half: values may come from the database, so this is async and is
+ * awaited once at startup by src/instrumentation.ts.
+ *
+ * Fail here rather than at the first queued message: a deployment with no real
+ * email provider, or a secret that cannot be decrypted, must not silently drop
+ * verification and reset emails.
+ */
+export async function assertProductionSettings(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (env.NODE_ENV !== "production") return;
+  const problems = await settingsProblems({ env: env as Record<string, string | undefined> });
   if (problems.length > 0) {
     throw new EnvironmentError(`Refusing to start: ${problems.join("; ")}`);
   }

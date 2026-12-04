@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import { LegalPage, LegalSection } from "@/components/legal";
-import { brand, t } from "@/lib/brand";
+import { t } from "@/lib/brand";
+import { resolveBrand } from "@/server/settings/resolve";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: `${t("legal.terms.title")} — ${brand.name}`,
+  title: `${t("legal.terms.title")} — ${t("brand.name")}`,
   description: "Draft terms of service for the prototype. Not for publication.",
 };
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const view = await resolveBrand();
   return (
-    <LegalPage title={t("legal.terms.title")} updated={t("legal.terms.updated")}>
+    <LegalPage title={t("legal.terms.title")} updated={t("legal.terms.updated")} view={view}>
       <LegalSection heading="1. Who we are">
         <p>
-          The service is operated by {brand.legalName}. That entity name is a placeholder: the registered company,
+          The service is operated by {view.legalName}. That entity name is a placeholder: the registered company,
           address and jurisdiction will be filled in before these terms are published.
         </p>
       </LegalSection>

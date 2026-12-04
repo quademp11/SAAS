@@ -4,23 +4,26 @@
  * Today exactly one provider exists — the file outbox — because there is no
  * email account, API key or verified sending domain yet. A real adapter plugs
  * in by implementing `EmailProvider`, registering it in `realProviders`
- * (./policy.ts), and being selected with EMAIL_PROVIDER. See
- * ./providers/README.md.
+ * (./policy.ts), and being selected by the `email.provider` platform setting.
+ * See ./providers/README.md.
  *
  * The sandbox writer is imported lazily: it reads the filesystem, and this
  * module is reachable from the cron worker, which must not drag `node:fs` into
  * every server bundle.
  */
 
-import { emailProviderName, realProviders } from "./policy";
+import { resolveEmailConfig, type EmailRuntimeConfig } from "../settings/resolve";
+import { emailConfigProblems, realProviders, type EmailConfig } from "./policy";
 import type { EmailProvider } from "./types";
 
-export { emailProviderName, emailProviderProblems, realProviders } from "./policy";
+export { emailConfigProblems, realProviders } from "./policy";
+export type { EmailConfig } from "./policy";
 export type { EmailProvider } from "./types";
 
 /** Resolve the selected provider, or explain why there is none. */
-export async function emailProvider(env: NodeJS.ProcessEnv = process.env): Promise<EmailProvider> {
-  const name = emailProviderName(env);
+export async function emailProvider(config?: EmailConfig | EmailRuntimeConfig): Promise<EmailProvider> {
+  const resolved = config ?? (await resolveEmailConfig());
+  const name = resolved.provider.trim().toLowerCase();
   const real = realProviders[name];
   if (real) return real;
 
@@ -30,5 +33,5 @@ export async function emailProvider(env: NodeJS.ProcessEnv = process.env): Promi
   }
 
   const known = ["outbox", ...Object.keys(realProviders)].join(", ");
-  throw new Error(`EMAIL_PROVIDER "${name}" is not a known provider; expected one of: ${known}`);
+  throw new Error(`email.provider "${name}" is not a known provider; expected one of: ${known}`);
 }

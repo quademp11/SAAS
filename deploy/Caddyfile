@@ -1,0 +1,14 @@
+# Staging reverse proxy.
+#
+# The app publishes no port of its own (docker-compose.staging.yml), so this is
+# the only way to reach it, and it is the only thing that sets the forwarded
+# headers the app trusts when TRUSTED_PROXY is on.
+#
+#   {$STAGING_HOST} {
+#     reverse_proxy app:3000
+#   }
+
+{$STAGING_HOST} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}

@@ -15,6 +15,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { Db } from "../db";
 import { ForbiddenError } from "../errors";
 import { emailProvider } from "./provider";
+import { resolveEmailConfig } from "../settings/resolve";
 import { claimDue, markFailed, markSent, recoverStuck } from "./queue";
 
 export const CRON_SECRET_HEADER = "x-email-cron-secret";
@@ -55,7 +56,8 @@ export async function processEmailQueue(
   expectedSecret: string | undefined = process.env.EMAIL_CRON_SECRET,
 ): Promise<CronResult> {
   assertCronSecret(providedSecret, expectedSecret);
-  const provider = await emailProvider();
+  // The provider selection is a platform setting; read it on the caller's db.
+  const provider = await emailProvider(await resolveEmailConfig({ db }));
 
   return db.transaction(async (tx) => {
     const recovered = await recoverStuck(tx);
