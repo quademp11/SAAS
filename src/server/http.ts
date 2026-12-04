@@ -54,22 +54,36 @@ export function optionalString(body: Record<string, unknown>, key: string): stri
 }
 
 /**
+ * Whether the host in front of the app is a proxy we control. Forwarded
+ * headers are set by the client's connection, so trusting them without this
+ * setting lets anyone claim to be any origin.
+ */
+export function trustProxy(env: Record<string, string | undefined> = process.env): boolean {
+  const value = env.TRUSTED_PROXY?.trim().toLowerCase();
+  return value === "1" || value === "true" || value === "yes" || value === "on";
+}
+
+/**
  * Mutations must come from our own origin (or a non-browser client that sends
  * no Origin). The session cookie is SameSite=Lax as a second layer.
  *
  * The Origin is compared with the Host the client actually sent, not with
  * `request.url`: the framework reconstructs that URL and in development it says
  * `localhost` even when the browser opened `127.0.0.1`, which refused every real
- * browser mutation with a 403. Behind the staging proxy, Caddy sets the
- * forwarded pair.
+ * browser mutation with a 403.
+ *
+ * `x-forwarded-host` and `x-forwarded-proto` are used only when TRUSTED_PROXY
+ * is on (the staging Caddy sets both). Without it they are ignored, so a
+ * request that forges them cannot make a foreign Origin look same-origin.
  */
-export function assertSameOrigin(request: Request): void {
+export function assertSameOrigin(request: Request, env: Record<string, string | undefined> = process.env): void {
   const origin = request.headers.get("origin");
   if (!origin) return;
 
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const proxied = trustProxy(env);
+  const forwardedHost = proxied ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() : undefined;
   const host = forwardedHost || request.headers.get("host");
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const forwardedProto = proxied ? request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() : undefined;
   const protocol = forwardedProto || new URL(request.url).protocol.replace(":", "");
 
   if (!host || origin.toLowerCase() !== `${protocol}://${host}`.toLowerCase()) {
@@ -131,7 +145,13 @@ export function clearSessionCookie(response: NextResponse): NextResponse {
   return response;
 }
 
-export function clientIp(request: Request): string | null {
+/**
+ * The client's address for rate limiting and audit rows. `x-forwarded-for` is
+ * believed only behind a trusted proxy, for the same reason as above: anyone
+ * can send it, and a forged value would let one client spend another's limit.
+ */
+export function clientIp(request: Request, env: Record<string, string | undefined> = process.env): string | null {
+  if (!trustProxy(env)) return null;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]?.trim() ?? null;
   return null;

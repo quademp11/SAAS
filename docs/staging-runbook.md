@@ -60,6 +60,19 @@ Database:
 
 `DATABASE_URL` is composed by the compose file; do not type it by hand.
 
+Proxy trust:
+
+| Variable | Value |
+| --- | --- |
+| `TRUSTED_PROXY` | `1` — set **only** when Caddy (or another proxy you control) is in front of the app and adds `x-forwarded-host` / `x-forwarded-proto` / `x-forwarded-for`. Leave it unset for direct access. |
+
+With `TRUSTED_PROXY` unset the same-origin check compares `Origin` with the
+`Host` header the client sent, and the client address for rate limiting is not
+taken from `x-forwarded-for`. That is deliberate: those headers are supplied by
+the caller, so trusting them without a proxy lets a forged request claim any
+origin (bypassing the CSRF check) or spend someone else's rate limit. Turning it
+on without a proxy in front is the same hole.
+
 Email — staging is a sandbox until a real provider exists:
 
 | Variable | Staging value |
@@ -118,7 +131,8 @@ Drain the email queue every minute, on the host:
    Every check must pass. The script runs as `app_user` inside a transaction it
    always rolls back, so it writes nothing. Exit code 2 means fewer than two
    businesses are visible — create them and re-run.
-9. `POST /api/businesses` with a foreign `Origin` → 403.
+9. `POST /api/businesses` with a foreign `Origin` → 403, including one sent
+   with a forged `x-forwarded-host` that matches it.
 10. Restart the app container; existing sessions still resolve (they live in
     Postgres, not memory).
 

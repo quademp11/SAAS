@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { assertSameOrigin } from "../src/server/http";
+import { assertSameOrigin, clientIp } from "../src/server/http";
 import { ForbiddenError } from "../src/server/errors";
+
+const TRUSTED: Record<string, string | undefined> = { TRUSTED_PROXY: "1" };
+const UNTRUSTED: Record<string, string | undefined> = {};
 
 /** A request stand-in: the handler only reads `url` and a few headers. */
 function mutation(url: string, headers: Record<string, string>): Request {
@@ -36,13 +39,59 @@ describe("same-origin checks on mutations", () => {
     expect(() => assertSameOrigin(request)).not.toThrow();
   });
 
-  test("uses the forwarded host and protocol behind the staging proxy", () => {
+  test("uses the forwarded host and protocol when a trusted proxy is configured", () => {
     const request = mutation("http://localhost:3000/api/auth/login", {
       origin: "https://staging.example.com",
       host: "127.0.0.1:3000",
       "x-forwarded-host": "staging.example.com",
       "x-forwarded-proto": "https",
     });
-    expect(() => assertSameOrigin(request)).not.toThrow();
+    expect(() => assertSameOrigin(request, TRUSTED)).not.toThrow();
+  });
+
+  test("ignores forwarded headers by default, so a spoofed pair cannot pass", () => {
+    const request = mutation("http://127.0.0.1:3000/api/auth/login", {
+      origin: "https://evil.example",
+      host: "127.0.0.1:3000",
+      "x-forwarded-host": "evil.example",
+      "x-forwarded-proto": "https",
+    });
+    expect(() => assertSameOrigin(request, UNTRUSTED)).toThrow(ForbiddenError);
+  });
+
+  test("a forwarded host cannot excuse a mismatched Host without TRUSTED_PROXY", () => {
+    const request = mutation("http://127.0.0.1:3000/api/auth/login", {
+      origin: "https://staging.example.com",
+      host: "127.0.0.1:3000",
+      "x-forwarded-host": "staging.example.com",
+      "x-forwarded-proto": "https",
+    });
+    expect(() => assertSameOrigin(request, UNTRUSTED)).toThrow(ForbiddenError);
+  });
+
+  test("TRUSTED_PROXY accepts only the documented truthy values", () => {
+    const request = mutation("http://127.0.0.1:3000/api/auth/login", {
+      origin: "https://staging.example.com",
+      host: "127.0.0.1:3000",
+      "x-forwarded-host": "staging.example.com",
+      "x-forwarded-proto": "https",
+    });
+    for (const value of ["1", "true", "YES", "on"]) {
+      expect(() => assertSameOrigin(request, { TRUSTED_PROXY: value })).not.toThrow();
+    }
+    for (const value of ["0", "false", "", "no"]) {
+      expect(() => assertSameOrigin(request, { TRUSTED_PROXY: value })).toThrow(ForbiddenError);
+    }
+  });
+});
+
+describe("the client address used for throttling", () => {
+  test("is not taken from a header anyone can send", () => {
+    const request = mutation("http://127.0.0.1:3000/api/auth/login", {
+      host: "127.0.0.1:3000",
+      "x-forwarded-for": "203.0.113.9",
+    });
+    expect(clientIp(request, UNTRUSTED)).toBeNull();
+    expect(clientIp(request, TRUSTED)).toBe("203.0.113.9");
   });
 });
