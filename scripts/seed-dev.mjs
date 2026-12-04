@@ -5,16 +5,26 @@
  * the demo user and business already exist.
  *
  *   DATABASE_URL=postgres://app_user:...@127.0.0.1:5432/saas_dev bun scripts/seed-dev.mjs
+ *
+ * It refuses to run in production, and refuses a database that is not on
+ * loopback unless `--allow-remote` is passed explicitly: the account it creates
+ * has a published password.
  */
 
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "../src/server/auth/password.ts";
 import { createBusiness, listBusinesses } from "../src/server/businesses.ts";
 import { pgDb } from "../src/server/db.ts";
+import { seedRefusal } from "./lib/seed-guard.mjs";
 
 const url = process.env.DATABASE_URL?.trim();
-if (!url) {
-  console.error("DATABASE_URL is required (the app role, not the owner).");
+const refusal = seedRefusal({
+  nodeEnv: process.env.NODE_ENV,
+  databaseUrl: url,
+  allowRemote: process.argv.includes("--allow-remote"),
+});
+if (refusal) {
+  console.error(refusal);
   process.exit(1);
 }
 
