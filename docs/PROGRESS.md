@@ -416,7 +416,7 @@ has `SELECT` only on the settings tables and cannot write them.
   No Docker on this machine: `deploy/Caddyfile`, the compose proxy setup and the
   "not reachable without Caddy" step are unverified. The production dependency
   install they rely on was checked outside Docker in the previous round.
-- **CI has not run these commits yet.**
+- **CI is green.** Run 47419389254 (`e146ec1`) passed every step: typecheck, PGlite tests, real-Postgres tests, migrations, the role guard, the build, the production server, the click-through, a11y, keyboard and the auth journey. Two earlier runs failed first and were fixed rather than retried: the suite had to assert the registry default instead of a fixed `example.com`, and the test pools had to return idle connections (the settings tests pushed the real-Postgres suite past the server's 100-connection limit).
 - **Setting a value still needs a process restart or the 2-second cache window
   to expire; there is no push channel to running servers.** Each server process
   notices a publish within 2 seconds of its next read; that is a cache TTL, not
