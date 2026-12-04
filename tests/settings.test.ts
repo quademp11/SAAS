@@ -48,6 +48,7 @@ import {
   resolveSetting,
   settingsProblems,
 } from "../src/server/settings/resolve";
+import { brand as staticBrand } from "../src/lib/brand";
 import { freshDatabase } from "./support/db";
 
 const KEY_A = randomBytes(32).toString("base64");
@@ -405,7 +406,9 @@ describe("brand and email provider through the registry", () => {
     expect(view).toMatchObject({
       supportEmail: "help@acme.test",
       legalName: "Acme Trading Ltd",
-      appUrl: "https://example.com",
+      // The registry default is the build-time value, whatever this process's
+      // environment says; the environment is only the fallback in between.
+      appUrl: staticBrand.urls.app,
     });
     expect(await resolveBrand({ db, env: ENV })).toMatchObject({ supportEmail: "help@acme.test" });
   });
