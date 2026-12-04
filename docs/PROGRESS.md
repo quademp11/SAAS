@@ -558,7 +558,15 @@ Separate Next app, own `package.json` and `bun.lock`, own port (3200) and cookie
 - **Rollback across a rotation needs the previous key.** Historical secret
   versions are append-only and are not re-encrypted by `settings:rotate`, so a
   rollback to a pre-rotation version requires `SETTINGS_ENCRYPTION_KEY_PREVIOUS`.
-- **Admin CI job has not run yet at the time of writing**; it is added as a
-  separate `admin` job (install, typecheck, build).
+- **CI run 47429559166 on `1bdc64a` — pass**, both jobs: `verify` (typecheck,
+  PGlite and real-Postgres tests, RLS role check, build with the brand guard and
+  env gate, click-through, accessibility, keyboard, auth journey) and the new
+  `admin` job (shared + admin install, admin typecheck, admin build). Run 19
+  failed on both jobs and exposed two real problems: the settings resolver let
+  `database()` throw in production before its fallback could run (so `/reports`
+  and `/_not-found` failed to prerender in a build without `.env.local`), and
+  the admin job had no root `node_modules` for `pg`. Both are fixed in
+  `1bdc64a`; the resolver now catches inside `dbRow` and the startup checks skip
+  the build phase.
 - **No screenshots or visual review of the admin screens**, beyond the axe and
   keyboard runs.
