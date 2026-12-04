@@ -218,7 +218,12 @@ const APP_PASSWORD = createHash("sha256").update(`app-user-password:${ADMIN_URL}
 async function freshPostgresDatabase(): Promise<TestDatabase> {
   const sql = await migrationSql();
 
-  const admin = new Pool({ connectionString: ADMIN_URL, max: 1 });
+  // The suite opens one pool per test and does not close them per test, so
+  // idle clients must go back quickly: CI's Postgres allows 100 connections
+  // and the suite is already past that ("sorry, too many clients already" when
+  // the concurrency test asked for its parallel connections).
+  const idle = { idleTimeoutMillis: 100 };
+  const admin = new Pool({ connectionString: ADMIN_URL, max: 1, ...idle });
   try {
     const devDb = await admin.query(`select 1 from pg_database where datname = 'saas_dev'`);
     const appDb = process.env.DATABASE_URL?.trim();
@@ -273,6 +278,7 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
     password: APP_PASSWORD,
     options: `-c search_path=${SCHEMA}`,
     max: 10,
+    ...idle,
   });
 
   try {
@@ -291,6 +297,7 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
     password: decodeURIComponent(ownerUrl.password),
     options: `-c search_path=${SCHEMA}`,
     max: 2,
+    ...idle,
   });
 
   return {
