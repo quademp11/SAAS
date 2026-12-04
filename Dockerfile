@@ -7,6 +7,14 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
+# Runtime dependencies only. Dev dependencies download tooling that must never
+# be in the image the app runs from: embedded-postgres ships a database server,
+# Playwright ships a browser, axe is a test harness.
+FROM oven/bun:1 AS prod-deps
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
 FROM oven/bun:1 AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
@@ -36,11 +44,19 @@ FROM node:22-alpine AS run
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app/.next ./.next
-COPY --from=build /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/next.config.ts ./next.config.ts
 COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/db ./db
+
+# Fail the image build if a development-only package reached the runtime stage.
+RUN set -e; for pkg in embedded-postgres playwright @axe-core/playwright; do \
+      if [ -e "node_modules/$pkg" ]; then \
+        echo "dev dependency $pkg is in the runtime image" >&2; \
+        exit 1; \
+      fi; \
+    done
 
 EXPOSE 3000
 # Inside the container the app must listen on all interfaces; the compose file
