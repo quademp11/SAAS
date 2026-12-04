@@ -1,0 +1,3 @@
+/* The approved design system, unchanged: tokens, dark mode and components. */
+@import "../../src/app/globals.css";
+@source "../app";

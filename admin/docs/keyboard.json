@@ -1,0 +1,228 @@
+{
+  "signedIn": true,
+  "screens": 4,
+  "report": [
+    {
+      "screen": "settings",
+      "path": "/settings",
+      "stops": 14,
+      "invisibleFocus": 0,
+      "sequence": [
+        {
+          "tag": "a",
+          "name": "Settings",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Checks",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Go-live",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Sign out",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Registered legal entity",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Support address",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Transactional From header",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Application URL",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Auth callback URL",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Paddle webhook URL",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Email provider",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Sandbox delivery",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Outbox directory",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Edit Email provider API key",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "screen": "setting-detail",
+      "path": "/settings/brand.app_url",
+      "stops": 9,
+      "invisibleFocus": 0,
+      "sequence": [
+        {
+          "tag": "a",
+          "name": "Settings",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Checks",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Go-live",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Sign out",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Settings",
+          "visible": true
+        },
+        {
+          "tag": "input",
+          "name": "",
+          "visible": true
+        },
+        {
+          "tag": "input",
+          "name": "",
+          "visible": true
+        },
+        {
+          "tag": "input",
+          "name": "",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Publish",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "screen": "checks",
+      "path": "/checks",
+      "stops": 9,
+      "invisibleFocus": 0,
+      "sequence": [
+        {
+          "tag": "a",
+          "name": "Settings",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Checks",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Go-live",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Sign out",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Run URL check",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Check provider credentials",
+          "visible": true
+        },
+        {
+          "tag": "input",
+          "name": "",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Send test email",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Record sender-domain status",
+          "visible": true
+        }
+      ]
+    },
+    {
+      "screen": "go-live",
+      "path": "/go-live",
+      "stops": 6,
+      "invisibleFocus": 0,
+      "sequence": [
+        {
+          "tag": "a",
+          "name": "Settings",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Checks",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Go-live",
+          "visible": true
+        },
+        {
+          "tag": "button",
+          "name": "Sign out",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Checks",
+          "visible": true
+        },
+        {
+          "tag": "a",
+          "name": "Settings",
+          "visible": true
+        }
+      ]
+    }
+  ]
+}

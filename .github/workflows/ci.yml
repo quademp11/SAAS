@@ -18,6 +18,24 @@ env:
   NODE_ENV: production
 
 jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Install admin dependencies
+        run: bun install --frozen-lockfile
+      - name: Admin typecheck
+        run: bun run typecheck
+      - name: Admin build
+        run: bun run build
+
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 40

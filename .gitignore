@@ -63,6 +63,7 @@ scratch/
 # local development database and email outbox (never committed)
 .devdb/
 .outbox/
+.dev-outbox/
 
 # local browser binaries for the screenshot script
 .playwright-browsers/
