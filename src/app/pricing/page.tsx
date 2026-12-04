@@ -5,7 +5,8 @@ import { ArrowRight, Check, ChevronDown, CreditCard, Download, Plus, ShieldCheck
 import { useState } from "react";
 import { BrandMark, Wordmark } from "@/components/app-shell";
 import { Badge, Button, Dialog, Field, Input, Segmented } from "@/components/ui";
-import { brand, t } from "@/lib/brand";
+import { t } from "@/lib/brand";
+import { usePricingBrand } from "./brand-context";
 import { plans } from "@/lib/data";
 import { cn } from "@/lib/cn";
 
@@ -37,6 +38,7 @@ const faqs = [
 ];
 
 export default function PricingPage() {
+  const { supportEmail } = usePricingBrand();
   const [billing, setBilling] = useState<"monthly" | "annual">("monthly");
   const [checkout, setCheckout] = useState<(typeof plans)[number] | null>(null);
   const [stage, setStage] = useState<"summary" | "paddle" | "done">("summary");
@@ -267,7 +269,7 @@ export default function PricingPage() {
               Privacy
             </Link>
             <span>Refund policy</span>
-            <a href={`mailto:${brand.supportEmail}`} className="hover:text-ink">
+            <a href={`mailto:${supportEmail}`} className="hover:text-ink">
               {t("footer.support")}
             </a>
           </div>

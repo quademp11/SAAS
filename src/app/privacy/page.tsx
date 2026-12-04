@@ -3,7 +3,8 @@ import { LegalPage, LegalSection } from "@/components/legal";
 import { t } from "@/lib/brand";
 import { resolveBrand } from "@/server/settings/resolve";
 
-export const dynamic = "force-dynamic";
+/** ISR: the brand comes from the registry, refreshed every minute. */
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: `${t("legal.privacy.title")} — ${t("brand.name")}`,

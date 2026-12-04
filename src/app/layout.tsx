@@ -12,10 +12,10 @@ const inter = Inter({
 
 /**
  * Metadata carries the brand, and platform settings decide the brand at runtime.
- * Reading them per request is what makes a settings change visible without a
- * deploy, so the segment is dynamic rather than prerendered with build-time text.
+ * Pages that need a fresh brand declare `revalidate = 60` (pricing, privacy,
+ * terms, the auth screens); the rest are prerendered and pick up a change on the
+ * next build. Both read the registry, never a copy of the text.
  */
-export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const view = await resolveBrand();

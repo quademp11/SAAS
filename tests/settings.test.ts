@@ -4,11 +4,14 @@
  *
  * The write path runs on the `platform` connection (the admin app stand-in);
  * the read path runs on `db` (`app_user`), exactly as the product app does.
+ * An actor must be a live `admin_sessions` row: a product user is refused even
+ * when they own a business and have 2FA enabled.
  */
 
 import { describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Db, Tx } from "../src/server/db";
+import { brand as staticBrand } from "../src/lib/brand";
 import { ForbiddenError } from "../src/server/errors";
 import { emailConfigProblems } from "../src/server/email/policy";
 import {
@@ -22,7 +25,6 @@ import {
   type KeyRing,
 } from "../src/server/settings/crypto";
 import {
-  SETTING_KEYS,
   SETTINGS,
   parseSettingValue,
   type SettingKey,
@@ -48,7 +50,6 @@ import {
   resolveSetting,
   settingsProblems,
 } from "../src/server/settings/resolve";
-import { brand as staticBrand } from "../src/lib/brand";
 import { freshDatabase } from "./support/db";
 
 const KEY_A = randomBytes(32).toString("base64");
@@ -63,11 +64,49 @@ const RING_C = keyRing({ [ENCRYPTION_KEY_ENV]: randomBytes(32).toString("base64"
 const FAKE_SECRET = "fake-provider-api-key-0123456789";
 const ENV: Record<string, string | undefined> = { NODE_ENV: "test" };
 
-const OWNER: AdminActor = { id: randomUUID(), role: "owner", totpEnrolledAt: "2026-12-01T00:00:00Z" };
-const OWNER_NO_2FA: AdminActor = { ...OWNER, totpEnrolledAt: null };
-const SUPPORT: AdminActor = { id: randomUUID(), role: "support", totpEnrolledAt: "2026-12-01T00:00:00Z" };
+/** A live admin session: the only kind of actor the settings engine accepts. */
+async function seedAdmin(
+  platform: Db,
+  role: AdminRole = "owner",
+  options: { enrolled?: boolean; expired?: boolean; verifiedTotp?: boolean; disabled?: boolean } = {},
+): Promise<AdminActor> {
+  const id = randomUUID();
+  const tokenHash = randomBytes(24).toString("hex");
+  await platform.transaction(async (tx) => {
+    await tx.query(
+      `insert into admin_users (id, email, password_hash, totp_secret, totp_enrolled_at, role, disabled_at)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        id,
+        `${id}@admin.test`,
+        "scrypt$unused-in-this-suite",
+        "JBSWY3DPEHPK3PXP",
+        options.enrolled === false ? null : new Date(),
+        role,
+        options.disabled ? new Date() : null,
+      ],
+    );
+    await tx.query(
+      `insert into admin_sessions
+         (admin_user_id, token_hash, expires_at, idle_expires_at, totp_verified_at)
+       values ($1, $2, now() + $3::interval, now() + interval '30 minutes', $4)`,
+      [
+        id,
+        tokenHash,
+        options.expired ? "-1 minute" : "8 hours",
+        options.verifiedTotp === false ? null : new Date(),
+      ],
+    );
+  });
+  return {
+    adminUserId: id,
+    sessionTokenHash: tokenHash,
+    role,
+    totpEnrolledAt: options.enrolled === false ? null : "2026-12-01T00:00:00Z",
+  };
+}
 
-const publish = (
+const publish = async (
   platform: Db,
   key: string,
   value: unknown,
@@ -77,10 +116,11 @@ const publish = (
     confirm?: boolean;
     ring?: KeyRing | null;
   } = {},
-) =>
-  platform.transaction((tx: Tx) =>
+) => {
+  const actor = options.actor ?? (await seedAdmin(platform));
+  return platform.transaction((tx: Tx) =>
     publishSetting(tx, {
-      actor: options.actor ?? OWNER,
+      actor,
       key,
       value,
       reason: options.reason ?? "test publish",
@@ -88,6 +128,7 @@ const publish = (
       ring: options.ring === undefined ? RING_A : options.ring,
     }),
   );
+};
 
 async function rejection(promise: Promise<unknown>): Promise<string> {
   try {
@@ -100,7 +141,7 @@ async function rejection(promise: Promise<unknown>): Promise<string> {
 
 describe("the registry", () => {
   test("accepts the documented default for every key", () => {
-    for (const key of SETTING_KEYS) {
+    for (const key of Object.keys(SETTINGS) as SettingKey[]) {
       const value = SETTINGS[key].defaultValue;
       if (value === null) continue; // a secret starts unset
       expect(parseSettingValue(key, value)).toEqual(value);
@@ -174,6 +215,7 @@ describe("resolution order", () => {
 describe("secrets", () => {
   test("are stored as ciphertext and never returned by a generic read", async () => {
     const { db, platform } = await freshDatabase();
+    const actor = await seedAdmin(platform);
     await publish(platform, "email.api_key", FAKE_SECRET);
 
     const row = await activeSettingRow(db, "email.api_key");
@@ -184,7 +226,7 @@ describe("secrets", () => {
     const message = await rejection(resolveSetting("email.api_key", { db, env: ENV, cache: false }));
     expect(message).toContain("resolveSecret");
 
-    const admin = await readSettingForAdmin(db, { actor: OWNER, key: "email.api_key", ring: RING_A });
+    const admin = await readSettingForAdmin(db, { verifyWith: platform, actor, key: "email.api_key", ring: RING_A });
     expect(admin).toEqual({
       key: "email.api_key",
       kind: "secret",
@@ -200,6 +242,7 @@ describe("secrets", () => {
 
   test("never appear in a log line, an error or the audit trail", async () => {
     const { db, platform } = await freshDatabase();
+    const actor = await seedAdmin(platform);
     const written: string[] = [];
     const original = { log: console.log, error: console.error, warn: console.warn, info: console.info };
     const capture = (...args: unknown[]) => {
@@ -212,7 +255,7 @@ describe("secrets", () => {
     try {
       await publish(platform, "email.api_key", FAKE_SECRET);
       await resolveSecret("email.api_key", { db, env: ENV, ring: RING_A });
-      await readSettingForAdmin(db, { actor: OWNER, key: "email.api_key", ring: RING_A });
+      await readSettingForAdmin(db, { verifyWith: platform, actor, key: "email.api_key", ring: RING_A });
       await settingHistory(platform, "email.api_key");
     } finally {
       console.log = original.log;
@@ -232,7 +275,7 @@ describe("secrets", () => {
     expect(invalid).not.toContain("short");
   });
 
-  test("refuse to decrypt with the wrong key, even after tampering", async () => {
+  test("refuse to decrypt with the wrong key, even after tampering", () => {
     const payload = encryptSecret(FAKE_SECRET, RING_A, "email.api_key");
     expect(() => decryptSecret(payload, RING_C, "email.api_key")).toThrow(SettingsKeyError);
     const tampered = payload.split(".");
@@ -268,8 +311,9 @@ describe("secrets", () => {
 describe("versions, rollback and audit", () => {
   test("publishing appends a version, moves the pointer and writes the audit row", async () => {
     const { db, platform } = await freshDatabase();
-    const first = await publish(platform, "brand.support_email", "one@example.test");
-    const second = await publish(platform, "brand.support_email", "two@example.test");
+    const actor = await seedAdmin(platform);
+    const first = await publish(platform, "brand.support_email", "one@example.test", { actor });
+    const second = await publish(platform, "brand.support_email", "two@example.test", { actor });
 
     expect(first.version).toBe(1);
     expect(second.version).toBe(2);
@@ -277,7 +321,7 @@ describe("versions, rollback and audit", () => {
 
     const audit = await settingsAuditTrail(platform);
     expect(audit[0]).toMatchObject({ key: "brand.support_email", version: 2, action: "publish", value_kind: "public" });
-    expect(audit[0]?.actor_admin).toBe(OWNER.id);
+    expect(audit[0]?.actor_admin).toBe(actor.adminUserId);
     expect(JSON.stringify(audit)).not.toContain("two@example.test");
     expect((await resolveSetting("brand.support_email", { db, env: ENV, cache: false })).value).toBe(
       "two@example.test",
@@ -286,11 +330,12 @@ describe("versions, rollback and audit", () => {
 
   test("rollback is one call, publishes the old value as a new version and keeps history", async () => {
     const { db, platform } = await freshDatabase();
-    await publish(platform, "brand.support_email", "one@example.test");
-    await publish(platform, "brand.support_email", "two@example.test");
+    const actor = await seedAdmin(platform);
+    await publish(platform, "brand.support_email", "one@example.test", { actor });
+    await publish(platform, "brand.support_email", "two@example.test", { actor });
 
     const rolled = await platform.transaction((tx) =>
-      rollbackSetting(tx, { actor: OWNER, key: "brand.support_email", toVersion: 1 }),
+      rollbackSetting(tx, { actor, key: "brand.support_email", toVersion: 1 }),
     );
     expect(rolled.version).toBe(3);
     expect(await resolveSetting("brand.support_email", { db, env: ENV, cache: false })).toMatchObject({
@@ -356,39 +401,99 @@ describe("dangerous settings", () => {
 });
 
 describe("the permission rule", () => {
-  test("is owner-only, with two-factor enrolled, for every key", async () => {
-    const roles: AdminRole[] = ["owner", "support", "finance", "viewer"];
-    for (const role of roles) {
-      const actor: AdminActor = { ...OWNER, role };
-      expect(canUsePlatformSettings(actor)).toBe(role === "owner");
+  test("is owner-only, with two-factor enrolled, for every role", async () => {
+    const { platform } = await freshDatabase();
+    for (const role of ["owner", "support", "finance", "viewer"] as AdminRole[]) {
+      expect(canUsePlatformSettings(await seedAdmin(platform, role))).toBe(role === "owner");
     }
-    expect(canUsePlatformSettings(OWNER_NO_2FA)).toBe(false);
-    expect(canUsePlatformSettings(OWNER)).toBe(true);
+    expect(canUsePlatformSettings(await seedAdmin(platform, "owner", { enrolled: false }))).toBe(false);
+    expect(canUsePlatformSettings(await seedAdmin(platform))).toBe(true);
   });
 
-  test("refuses support, finance, viewer and an unenrolled owner", async () => {
+  test("refuses support, finance, viewer, an unenrolled owner and an expired session", async () => {
     const { platform } = await freshDatabase();
-    for (const actor of [SUPPORT, { ...SUPPORT, role: "finance" as AdminRole }, { ...SUPPORT, role: "viewer" as AdminRole }, OWNER_NO_2FA]) {
-      expect(await rejection(publish(platform, "brand.support_email", "one@example.test", { actor }))).toContain(
-        "Only an owner",
-      );
-      expect(await rejection(readSettingForAdmin(platform, { actor, key: "brand.support_email" }))).toContain(
-        "Only an owner",
-      );
-    }
-  });
-
-  test("no product role can read a secret through the admin view", async () => {
-    const { platform } = await freshDatabase();
-    await publish(platform, "email.api_key", FAKE_SECRET);
-    for (const role of ["support", "finance", "viewer"] as AdminRole[]) {
+    const actors = [
+      await seedAdmin(platform, "support"),
+      await seedAdmin(platform, "finance"),
+      await seedAdmin(platform, "viewer"),
+      await seedAdmin(platform, "owner", { enrolled: false }),
+      await seedAdmin(platform, "owner", { verifiedTotp: false }),
+      await seedAdmin(platform, "owner", { expired: true }),
+      await seedAdmin(platform, "owner", { disabled: true }),
+    ];
+    for (const actor of actors) {
+      const message = await rejection(publish(platform, "brand.support_email", "one@example.test", { actor }));
+      expect(message).toMatch(/owner|admin/i);
       expect(
-        await rejection(readSettingForAdmin(platform, { actor: { ...OWNER, role }, key: "email.api_key", ring: RING_A })),
-      ).toContain("Only an owner");
+        await rejection(readSettingForAdmin(platform, { actor, key: "brand.support_email" })),
+      ).toMatch(/owner|admin/i);
     }
-    expect(await rejection(publish(platform, "brand.legal_entity", "Acme Ltd", { actor: OWNER_NO_2FA }))).toContain(
-      "Only an owner",
-    );
+  });
+
+  test("a product business owner with 2FA cannot publish, roll back or read a secret", async () => {
+    const { db, platform } = await freshDatabase();
+    await publish(platform, "email.api_key", FAKE_SECRET);
+
+    // A product user who owns a business and has 2FA enabled — everything a
+    // product-side "owner" can have — plus a forged admin session token.
+    const userId = randomUUID();
+    const businessId = randomUUID();
+    await platform.transaction(async (tx) => {
+      await tx.query(
+        `insert into users (id, email, password_hash, totp_secret, totp_enabled_at)
+         values ($1, $2, 'scrypt$unused', 'JBSWY3DPEHPK3PXP', now())`,
+        [userId, `${userId}@product.test`],
+      );
+      await tx.query(`insert into businesses (id, name, created_by) values ($1, 'Owner Co', $2)`, [
+        businessId,
+        userId,
+      ]);
+      await tx.query(`insert into memberships (business_id, user_id, role) values ($1, $2, 'owner')`, [
+        businessId,
+        userId,
+      ]);
+    });
+
+    const productOwner: AdminActor = {
+      adminUserId: userId,
+      sessionTokenHash: "forged-admin-session-token",
+      role: "owner",
+      totpEnrolledAt: "2026-12-01T00:00:00Z",
+    };
+
+    // The cheap shape check passes: only the database row may decide.
+    expect(canUsePlatformSettings(productOwner)).toBe(true);
+
+    for (const message of [
+      await rejection(
+        publish(platform, "brand.support_email", "attacker@example.test", { actor: productOwner }),
+      ),
+      await rejection(
+        platform.transaction((tx) =>
+          rollbackSetting(tx, { actor: productOwner, key: "brand.support_email", toVersion: 1 }),
+        ),
+      ),
+      await rejection(readSettingForAdmin(db, { verifyWith: platform, actor: productOwner, key: "email.api_key", ring: RING_A })),
+    ]) {
+      expect(message).toContain("Only an admin session");
+    }
+
+    // The product app's own identity cannot write the settings tables either.
+    expect(
+      await rejection(
+        db.query(
+          `insert into admin_sessions (admin_user_id, token_hash, expires_at, idle_expires_at) values ($1, 'x', now(), now())`,
+          [userId],
+        ),
+      ),
+    ).toContain("permission denied");
+
+    // Only after a real admin session exists do writes and secret reads work.
+    const admin = await seedAdmin(platform);
+    await publish(platform, "brand.support_email", "admin@example.test", { actor: admin });
+    expect(
+      await readSettingForAdmin(db, { verifyWith: platform, actor: admin, key: "email.api_key", ring: RING_A }),
+    ).toMatchObject({ kind: "secret", set: true, last4: FAKE_SECRET.slice(-4) });
   });
 });
 
@@ -437,7 +542,9 @@ describe("brand and email provider through the registry", () => {
     const { db } = await freshDatabase();
     resetSettingsCache();
     const problems = await settingsProblems({ db, env: { NODE_ENV: "production" }, ring: RING_A });
-    expect(problems).toContain("brand.support_email is required in production but has no database version or environment value");
+    expect(problems).toContain(
+      "brand.support_email is required in production but has no database version or environment value",
+    );
     expect(problems.join(" ")).not.toContain("example.com");
   });
 });

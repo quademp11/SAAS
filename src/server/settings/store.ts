@@ -26,21 +26,79 @@ import {
 export const ADMIN_ROLES = ["owner", "support", "finance", "viewer"] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
+/**
+ * The actor is an admin session, not a product user. `adminUserId` must be a row
+ * in `admin_users` and `sessionTokenHash` a live row in `admin_sessions`: a
+ * product business owner — even one with 2FA — has neither, and every settings
+ * function refuses them (checked below, not only in the UI).
+ */
 export type AdminActor = {
-  id: string;
+  adminUserId: string;
+  sessionTokenHash: string;
   role: AdminRole;
   /** Null until the admin has enrolled TOTP. Settings refuse a null. */
   totpEnrolledAt: string | null;
 };
 
-/** Owner only, with 2FA enrolled. Support and finance cannot read or write. */
+/** A cheap shape check for screens; the database decides in assert below. */
 export function canUsePlatformSettings(actor: AdminActor): boolean {
   return actor.role === "owner" && Boolean(actor.totpEnrolledAt);
 }
 
-export function assertPlatformSettingsOwner(actor: AdminActor): void {
-  if (!canUsePlatformSettings(actor)) {
-    throw new ForbiddenError("Only an owner with two-factor authentication can use platform settings");
+type AdminSessionState = {
+  admin_user_id: string;
+  role: string;
+  totp_enrolled_at: string | Date | null;
+  expires_at: string | Date;
+  idle_expires_at: string | Date;
+  revoked_at: string | Date | null;
+  totp_verified_at: string | Date | null;
+  disabled_at: string | Date | null;
+};
+
+async function adminSession(db: Db | Tx, actor: AdminActor): Promise<AdminSessionState | null> {
+  const rows = await db.query<AdminSessionState>(
+    `select a.id as admin_user_id, a.role, a.totp_enrolled_at, a.disabled_at,
+            s.expires_at, s.idle_expires_at, s.revoked_at, s.totp_verified_at
+       from admin_users a
+       join admin_sessions s on s.admin_user_id = a.id
+      where a.id = $1 and s.token_hash = $2`,
+    [actor.adminUserId, actor.sessionTokenHash],
+  );
+  return rows[0] ?? null;
+}
+
+function at(value: string | Date | null): number | null {
+  if (!value) return null;
+  return value instanceof Date ? value.getTime() : new Date(value).getTime();
+}
+
+/**
+ * Owner only, with 2FA enrolled *and verified for this admin session*, inside a
+ * live admin session. Every failure names the rule, never a value.
+ */
+export async function assertPlatformSettingsOwner(db: Db | Tx, actor: AdminActor): Promise<void> {
+  const session = await adminSession(db, actor);
+  if (!session) {
+    throw new ForbiddenError("Only an admin session can use platform settings");
+  }
+  if (session.disabled_at) throw new ForbiddenError("This admin account is disabled");
+  if (session.revoked_at) throw new ForbiddenError("This admin session was revoked");
+
+  const now = Date.now();
+  const expires = at(session.expires_at);
+  const idle = at(session.idle_expires_at);
+  if ((expires !== null && expires <= now) || (idle !== null && idle <= now)) {
+    throw new ForbiddenError("This admin session expired; sign in again");
+  }
+  if (!at(session.totp_verified_at)) {
+    throw new ForbiddenError("This admin session did not verify two-factor authentication");
+  }
+  if (!session.totp_enrolled_at) {
+    throw new ForbiddenError("The admin has not enrolled two-factor authentication");
+  }
+  if (session.role !== "owner") {
+    throw new ForbiddenError("Only an owner can use platform settings");
   }
 }
 
@@ -120,7 +178,7 @@ export type PublishInput = {
  * the write. Every failure throws before the transaction writes anything.
  */
 export async function publishSetting(tx: Tx, input: PublishInput): Promise<{ version: number }> {
-  assertPlatformSettingsOwner(input.actor);
+  await assertPlatformSettingsOwner(tx, input.actor);
   if (!isSettingKey(input.key)) throw new Error("Unknown setting key");
   const definition = SETTINGS[input.key];
   const reason = requireReason(input.reason);
@@ -168,7 +226,7 @@ export async function publishSetting(tx: Tx, input: PublishInput): Promise<{ ver
       version,
       JSON.stringify(stored),
       definition.scope === "secret",
-      input.actor.id,
+      input.actor.adminUserId,
       reason,
       previous,
     ],
@@ -185,7 +243,7 @@ export async function publishSetting(tx: Tx, input: PublishInput): Promise<{ ver
     `insert into platform_setting_audit
        (key, version, previous_version, action, value_kind, actor_admin, reason)
      values ($1, $2, $3, 'publish', $4, $5, $6)`,
-    [input.key, version, previous, definition.scope, input.actor.id, reason],
+    [input.key, version, previous, definition.scope, input.actor.adminUserId, reason],
   );
 
   return { version };
@@ -203,7 +261,7 @@ export type RollbackInput = {
  * keep showing what happened and when. The default reason names the version.
  */
 export async function rollbackSetting(tx: Tx, input: RollbackInput): Promise<{ version: number }> {
-  assertPlatformSettingsOwner(input.actor);
+  await assertPlatformSettingsOwner(tx, input.actor);
   if (!isSettingKey(input.key)) throw new Error("Unknown setting key");
   const reason = input.reason?.trim()
     ? requireReason(input.reason)
@@ -228,7 +286,7 @@ export async function rollbackSetting(tx: Tx, input: RollbackInput): Promise<{ v
     `insert into platform_setting_versions
        (key, version, value, is_secret, created_by_admin, reason, previous_version)
      values ($1, $2, $3::jsonb, $4, $5, $6, $7)`,
-    [input.key, version, JSON.stringify(target[0].value), target[0].is_secret, input.actor.id, reason, previous],
+    [input.key, version, JSON.stringify(target[0].value), target[0].is_secret, input.actor.adminUserId, reason, previous],
   );
   await tx.query(
     `insert into platform_settings_active (key, version, updated_at)
@@ -240,7 +298,7 @@ export async function rollbackSetting(tx: Tx, input: RollbackInput): Promise<{ v
     `insert into platform_setting_audit
        (key, version, previous_version, action, value_kind, actor_admin, reason)
      values ($1, $2, $3, 'rollback', $4, $5, $6)`,
-    [input.key, version, previous, SETTINGS[input.key].scope, input.actor.id, reason],
+    [input.key, version, previous, SETTINGS[input.key].scope, input.actor.adminUserId, reason],
   );
 
   return { version };
@@ -285,9 +343,19 @@ export type AdminSettingView =
 
 export async function readSettingForAdmin(
   db: Db | Tx,
-  input: { actor: AdminActor; key: SettingKey; ring?: KeyRing | null },
+  input: {
+    actor: AdminActor;
+    key: SettingKey;
+    ring?: KeyRing | null;
+    /**
+     * The admin connection that verifies the session. Defaults to `db` (the
+     * admin app reads and verifies on its own `admin_app` connection); the
+     * product's `app_user` has no grant on the admin tables and is not an admin.
+     */
+    verifyWith?: Db | Tx;
+  },
 ): Promise<AdminSettingView> {
-  assertPlatformSettingsOwner(input.actor);
+  await assertPlatformSettingsOwner(input.verifyWith ?? db, input.actor);
   const row = await activeSettingRow(db, input.key);
   if (!row) {
     return SETTINGS[input.key].scope === "secret"
@@ -338,7 +406,11 @@ export async function describeSetting(
   actor: AdminActor,
   key: SettingKey,
   ring?: KeyRing | null,
+  verifyWith?: Db | Tx,
 ) {
-  assertPlatformSettingsOwner(actor);
-  return { definition: settingDefinition(key), current: await readSettingForAdmin(db, { actor, key, ring }) };
+  await assertPlatformSettingsOwner(verifyWith ?? db, actor);
+  return {
+    definition: settingDefinition(key),
+    current: await readSettingForAdmin(db, { actor, key, ring, verifyWith }),
+  };
 }

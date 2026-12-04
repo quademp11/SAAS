@@ -2,6 +2,9 @@ import Link from "next/link";
 import { BrandMark, Wordmark } from "@/components/app-shell";
 import { resolveBrand } from "@/server/settings/resolve";
 
+/** ISR: the support address comes from the registry, refreshed every minute. */
+export const revalidate = 60;
+
 export default async function AuthLayout({ children }: { children: React.ReactNode }) {
   const view = await resolveBrand();
   return (
