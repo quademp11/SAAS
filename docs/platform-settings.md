@@ -302,3 +302,50 @@ what is runtime-editable and what is still build-time.
   require schema changes.
 - No client-side runtime brand.
 - No deployment.
+
+## The admin app (`admin/`)
+
+Step 3 of the plan: a separate deployable, not a section of the product.
+
+- **Own identity.** `admin_users` and `admin_sessions` are unrelated to product
+  `users` / `sessions`. A product business owner — with any role, in any
+  business, even with 2FA — cannot read or write platform settings: the engine
+  looks the actor up in `admin_users` joined to a live `admin_sessions` row and
+  refuses anything else. `tests/settings.test.ts` proves this for publish,
+  rollback and secret reads.
+- **Mandatory TOTP.** Every login requires password and a 6-digit code; a session
+  records `totp_verified_at` and the engine refuses a session without it. Codes
+  are verified with a ±1 step window. Five failures per account or IP lock the
+  login (shared `auth_throttle`, action `admin_login`, 30s doubling up to 15
+  minutes).
+- **Sessions.** 8 hours absolute, 30 minutes idle; both re-checked on every
+  request, along with revocation and the admin being disabled. The cookie is
+  `__Host-admin_session` in production (Secure, host-only) and `admin_session`
+  on plain-http localhost.
+- **Database role.** `admin_app` (created in `0006`, no login, no tenant grants).
+  Give it a password with
+  `DATABASE_URL=postgres://owner:... APP_DB_PASSWORD=... ADMIN_APP_PASSWORD=... bun run db:bootstrap-role`.
+  The admin app refuses to start in production without `ADMIN_DATABASE_URL`.
+- **First account.** `cd admin && ADMIN_DATABASE_URL=... bun run admin:bootstrap -- --email you@example.com`.
+  It prints the generated password and TOTP secret exactly once, refuses
+  production without `--allow-production`, refuses a non-loopback database
+  without `--allow-remote`, and refuses if any admin already exists. There is no
+  signup route.
+- **Screens.** Settings list (grouped, masked secrets), setting detail (edit with
+  a required reason, history, two-version line diff, one-click rollback),
+  Checks (URL HEAD check recorded per dangerous key, provider credentials,
+  read-only sender/DNS status, real outbox test email), and the Go-live
+  checklist derived from the database.
+- **Deployment.** The app is not deployed yet. Its CI job type-checks and builds
+  it; there is no image, Caddy route or staging URL.
+
+### Rotation, and what it does not rewrite
+
+`settings:rotate --apply` re-encrypts the **active** secret version with the new
+key and appends a new version plus an audit row. Historical versions are
+append-only and stay encrypted with the key that wrote them. `settings:check`
+therefore judges active versions and prints how many historical versions still
+need the previous key. Keep `SETTINGS_ENCRYPTION_KEY_PREVIOUS` while a rollback
+to a pre-rotation version must remain possible; without it, such a rollback
+publishes a value the app cannot decrypt and the resolver falls back and reports
+the setting as invalid rather than serving a secret it could not read.

@@ -381,9 +381,10 @@ has `SELECT` only on the settings tables and cannot write them.
 - `bun test` — 120 pass, 2 skip, 0 fail (19 of them are `tests/settings.test.ts`).
 - `bun run test:pg` — 122 pass, 0 fail; the write path works on real Postgres too.
 - `bun run typecheck` — pass.
-- `bun run build` — pass. Every route is now `ƒ (Dynamic)`: metadata reads
-  platform settings per request, which is what makes a brand change visible
-  without a deploy, at the cost of server-rendering every page.
+- `bun run build` — pass. Pricing, privacy, terms and the auth screens are
+  `○ (Static)` with a 60-second revalidate, so a registry change shows within a
+  minute without a deploy; API routes and the pages that need a session stay
+  `ƒ (Dynamic)`.
 - `bun run test:a11y` against that build — 84 runs, 0 findings.
 - `bun run test:keyboard` — 3 flags, all pre-existing in the committed
   `docs/a11y/keyboard.json`: `/verify-email` has only 2 focus stops and
@@ -398,9 +399,9 @@ has `SELECT` only on the settings tables and cannot write them.
 
 ### Not verified
 
-- **The admin UI and admin authentication do not exist.** Settings are changed
-  only through `publishSetting` / `rollbackSetting` in code, exercised by tests.
-  Nothing in the product app can call them, and `admin_app` cannot log in yet.
+- **The admin app is not deployed anywhere.** It runs and was exercised
+  locally (`admin/`), but there is no image, no host and no staging URL for it,
+  and its `admin_app` database password only exists on this machine.
 - **No client-bundle brand runtime.** `pricing` and `design` (both `"use client"`)
   still import the build-time `brand`; a database change does not reach them. The
   fix — passing the resolved brand from a server component or an endpoint — is
@@ -408,16 +409,156 @@ has `SELECT` only on the settings tables and cannot write them.
 - **No real email provider and no real secret.** The outbox is the only
   provider; `email.api_key` has never held a real key, so decrypting a
   production secret was never exercised outside the fake value.
-- **The rotation script has not run against a real database with a real secret.**
-  Rotation is proven by unit tests (`reencryptSecret`, previous-key decrypt,
-  orphan detection) and copies the publish pattern, but
-  `bun run settings:rotate --apply` was not executed here.
+- **Rotation ran once, with a fake secret, on the development database.** See
+  the step 3 section below for the counts. No real provider key has ever been
+  stored, and a rollback to a version from before a rotation still needs the
+  previous key (historical versions are append-only and are not re-encrypted).
 - **The Docker image was not built and the new Caddy service was not started.**
   No Docker on this machine: `deploy/Caddyfile`, the compose proxy setup and the
   "not reachable without Caddy" step are unverified. The production dependency
   install they rely on was checked outside Docker in the previous round.
-- **CI is green.** Run 47419389254 (`e146ec1`) passed every step: typecheck, PGlite tests, real-Postgres tests, migrations, the role guard, the build, the production server, the click-through, a11y, keyboard and the auth journey. Two earlier runs failed first and were fixed rather than retried: the suite had to assert the registry default instead of a fixed `example.com`, and the test pools had to return idle connections (the settings tests pushed the real-Postgres suite past the server's 100-connection limit).
+- **CI is green for step 2.** Run 47419389254 (`e146ec1`) passed every step:
+  typecheck, PGlite tests, real-Postgres tests, migrations, the role guard, the
+  build, the production server, the click-through, a11y, keyboard and the auth
+  journey. Two earlier runs failed first and were fixed rather than retried: the
+  suite had to assert the registry default instead of a fixed `example.com`, and
+  the test pools had to return idle connections. The step 3 commits add an
+  `admin` job; its first run is recorded in the new section below.
 - **Setting a value still needs a process restart or the 2-second cache window
   to expire; there is no push channel to running servers.** Each server process
   notices a publish within 2 seconds of its next read; that is a cache TTL, not
   realtime.
+
+## Step 3: three checks and the minimal admin app (2026-12-04)
+
+### 1. A product business owner cannot use platform settings
+
+`tests/settings.test.ts` → **"a product business owner with 2FA cannot publish,
+roll back or read a secret"**. It creates a real product user with
+`totp_enabled_at` set, a business they created, and an `owner` membership, then
+builds the strongest product-side identity possible (`role: "owner"`, 2FA
+enrolled, a forged session token). It asserts:
+
+- `canUsePlatformSettings` returns `true` for that shape — so the cheap check is
+  not what protects the settings;
+- `publishSetting`, `rollbackSetting` and `readSettingForAdmin` all throw
+  `Only an admin session can use platform settings`;
+- the product's own `app_user` connection cannot insert into `admin_sessions`
+  (`permission denied`);
+- only after `seedAdmin` creates a real `admin_users` row and a live
+  `admin_sessions` row (TOTP verified for that session) do a publish and a
+  masked secret read succeed.
+
+The store verifies the actor against `admin_users` + `admin_sessions` on every
+call (`assertPlatformSettingsOwner(db, actor)`), not just the role field. Tests
+also cover support/finance/viewer, an owner who has not enrolled, a session
+without `totp_verified_at`, an expired session and a disabled admin.
+
+### 2. The connection leak was test-only
+
+Confirmed by reading the call sites, not by assumption:
+
+- `src/server/db.ts` `pgDb().transaction` gets a client, and releases it in a
+  `finally` on success, on a thrown query, and after a failed `rollback`.
+- `scripts/settings-rotate.mjs`, `scripts/bootstrap-role.mjs` and
+  `scripts/migrate.mjs` each release in `finally`; the one-shot scripts end
+  their pools.
+- The leak was the test harness: `freshDatabase()` opens a new pool per test and
+  nothing closed it, so each test kept one idle client for the whole run. With
+  the 19 settings tests added, the real-Postgres job went past the server's 100
+  connections and the concurrency test failed with `too many clients already`.
+
+Application code needed no change, so no new application test was added; the
+harness fix (`idleTimeoutMillis: 100` on test pools, commit `e146ec1`) is what
+makes the real-Postgres job pass.
+
+### 3. Time-based caching is back
+
+- `revalidate = 60` on `src/app/privacy/page.tsx`, `src/app/terms/page.tsx`,
+  `src/app/pricing/layout.tsx` and `src/app/(auth)/layout.tsx`; the root
+  `force-dynamic` is gone.
+- The build output confirms it: `/pricing`, `/privacy`, `/terms`, `/login`,
+  `/signup` and `/forgot-password` are `○ (Static)` with `1m` revalidate.
+- Pricing is a client page, so it no longer imports the build-time brand: its
+  server layout resolves the brand from the registry and passes only the public
+  support address through a small client context. A settings change reaches
+  pricing within a minute, without a deploy.
+
+### The admin app (`admin/`)
+
+Separate Next app, own `package.json` and `bun.lock`, own port (3200) and cookie
+(`__Host-admin_session` in production, `admin_session` on http localhost).
+
+- **Login:** email, password and a 6-digit TOTP code, all three required on every
+  sign-in; wrong password, unknown account and wrong code give the same message.
+  Sessions are 8 hours absolute and 30 minutes idle; every request re-checks
+  revocation, expiry, disabled state and that TOTP was verified for that
+  session. Five failures per account or IP lock the login through the shared
+  `auth_throttle` table (`admin_login`), doubling the lock on further failures.
+- **Database:** `admin_app` only — the role created in `0006` and given a login
+  by `db:bootstrap-role` with `ADMIN_APP_PASSWORD`. It has no tenant grants.
+- **Bootstrap:** `admin/scripts/bootstrap-admin.mjs` (script `admin:bootstrap`)
+  creates the first account, prints the generated password and TOTP secret once,
+  refuses production without `--allow-production`, refuses a non-loopback
+  database without `--allow-remote`, and refuses to add a second admin.
+- **Settings:** grouped list with masked secrets (`•••• last4`), per-setting edit
+  with a required reason, version history, a line diff of the newest two
+  versions, and one-click rollback that publishes the old value as a new version.
+  A dangerous key shows its recent-check badge and needs the confirmation
+  checkbox plus a passing check to publish.
+- **Checks:** URL reachability (HEAD to app, auth callback and webhook, recorded
+  per key), provider-credential check, sender-domain status, and a test email
+  that is really written through the outbox provider. Recent checks are listed.
+- **Go-live:** derived from the database every load — key loaded, active secrets
+  decrypt, required values are managed in the database, no invalid active
+  version, URL check in 24h, test email in 24h, sender domain verified, an owner
+  exists and every admin enrolled TOTP.
+- **Design/a11y:** reuses the product's `globals.css` tokens and components.
+
+### Checks actually run for this round
+
+- `bun run typecheck` (product and admin) — pass.
+- `bun test` — 120 pass, 2 skip, 0 fail, including the new product-owner test.
+- `bun run build` (product, with CI-shaped env) — pass, route table above.
+- `admin/ bun run build` — pass; `/settings`, `/checks`, `/go-live`,
+  `/settings/[key]` and `/login` are dynamic, `/` redirects.
+- `admin/ bun run test:a11y` against the local production server, signed in:
+  **24 runs (4 screens × 3 widths × 2 themes), 0 findings**.
+- `admin/ bun run test:keyboard` same setup: settings 14 focus stops,
+  setting detail 9, checks 9, go-live 6; **0 stops without a visible focus ring**.
+- A click-through against the local server: published `brand.support_email` twice
+  (v1, v2), saw the 2-line diff, rolled back to v1 (published as v3); the
+  provider check passed (`sandbox outbox writes to admin/.dev-outbox`), the test
+  email was written to `admin/.dev-outbox`, and the Go-live page showed 5 of 8
+  ready.
+- `admin:bootstrap --email owner@admin.test` created the first owner and printed
+  a password plus TOTP URI.
+- Rotation drill on the development database: `settings:rotate` dry run
+  `1 rewritten, 0 already current, 0 failed`; `--apply`
+  `1 rewritten, 0 already current, 0 failed`; `settings:check` with only the new
+  key then reported the active secret decrypts and one historical version still
+  needs the key that wrote it.
+
+### Not verified in this round
+
+- **The admin app is not deployed and has no image.** It ran locally behind
+  `next start`; no host, TLS, Caddy route or staging URL exists for it, and its
+  `admin_app` password is a development value.
+- **No real authenticator app was used.** Codes were generated from the seeded
+  secret; a scan of the `otpauth://` URI on a phone was not performed.
+- **The lockout was not observed reaching its lock.** The code path is shared
+  with the product login and covered by that code's tests, but no test here made
+  five failed admin logins and then showed the 429/lock window.
+- **Session expiry and idle expiry were not observed in the browser.** Absolute
+  and idle checks are in `sessionFromToken` and refused in the store test with an
+  expired session, but no real 8-hour/30-minute wait was performed.
+- **No real email provider, DNS or sender verification.** The sender-domain
+  check will fail until a provider exists; SPF/DKIM/DMARC are not queried by this
+  app, and the Go-live item stays blocked by design.
+- **Rollback across a rotation needs the previous key.** Historical secret
+  versions are append-only and are not re-encrypted by `settings:rotate`, so a
+  rollback to a pre-rotation version requires `SETTINGS_ENCRYPTION_KEY_PREVIOUS`.
+- **Admin CI job has not run yet at the time of writing**; it is added as a
+  separate `admin` job (install, typecheck, build).
+- **No screenshots or visual review of the admin screens**, beyond the axe and
+  keyboard runs.
