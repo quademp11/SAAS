@@ -318,3 +318,40 @@ Next.js 15.5.29 (App Router), React 19.3.1, TypeScript 5.9.3, Tailwind CSS 4.3.5
 1. Your approval of the look. Growza is the working name; the domain and trademark checks in `docs/design-notes.md` §2.7 are still open, so treat another rename as possible.
 2. Then Phase 1 — auth, tenancy and RLS, onboarding persistence, catalog, sales, udhaar ledger, expenses, reports, billing — with the §12 quality gates.
 3. Nothing from Phase 1 starts before that approval.
+
+---
+
+## Hardening round — 4 December 2026
+
+Five commits, in order, each with its own check:
+
+| Commit | Change |
+| --- | --- |
+| `dfbbd97` | Every database suite proves it is `app_user` before it runs: `assertAppRole()` inside `freshDatabase()` for PGlite and real Postgres, two tests in `tests/rls.test.ts` (one asserts the guard resolves, one asserts it refuses a privileged connection), and `scripts/db-role-guard.mjs` as the CI step "Assert the app role cannot bypass RLS". |
+| `e2b142c` | The real-Postgres suite gets its own throwaway cluster: `bun run test:pg` starts an embedded PostgreSQL 17 cluster in the temp directory on a free loopback port, creates `saas_test`, and deletes it afterwards. It refuses a cluster that contains `saas_dev` or matches `DATABASE_URL`'s database, so the dev cluster's roles and passwords are never touched and `dev:db` no longer needs a re-run. |
+| `55bbd64` | `scripts/lib/seed-guard.mjs` + `tests/seed-guard.test.ts` (7 tests, two of which run the script and assert it exits before connecting): the seed refuses `NODE_ENV=production`, a missing or malformed URL, and any non-loopback host unless `--allow-remote` is passed. |
+| `7f2db68` | `TRUSTED_PROXY` gates `x-forwarded-host`/`x-forwarded-proto` in `assertSameOrigin` and `x-forwarded-for` in `clientIp`; without it the check uses `Host` and `Origin` as sent. Tests cover a spoofed pair, a forwarded host that disagrees with `Host`, the accepted truthy values, and the IP header. Documented in `docs/staging-runbook.md`, `.env.example` and `docker-compose.staging.yml` (default off — that stack starts no proxy). |
+| `59ec726` | `Dockerfile` gains a `prod-deps` stage (`bun install --frozen-lockfile --production`), the runtime stage copies `node_modules` from it instead of from the build stage, and the image build fails if `embedded-postgres`, `playwright` or `@axe-core/playwright` is present. `scripts/dep-check.mjs` checks the same classification plus the Dockerfile structure and runs in `bun run build`. |
+
+### Checks actually run
+
+- `bun test` — 101 pass, 2 skip (the two real-Postgres-only concurrency tests), 0 fail.
+- `bun run test:pg` — 103 pass, 0 fail on the throwaway cluster; the dev cluster was not touched and `app_user` still logs in afterwards.
+- `bun run typecheck` — pass.
+- `bun run build` — pass, 12 routes, 103 kB shared JS; the build now includes `dep-check`.
+- `bun scripts/dep-check.mjs` — pass.
+- A production-only install in a temp directory (`bun install --frozen-lockfile --production`) contains `next` and none of `embedded-postgres`, `playwright`, `@axe-core/playwright`.
+- `bun test tests/http.test.ts` (9 pass) and `bun test tests/seed-guard.test.ts` (7 pass) on their own.
+
+### Not verified — read this before trusting the hardening
+
+- **The Docker image was never built.** Docker is not installed on this machine, so the `prod-deps` stage, the absent-package check and the runtime stage are verified at the file level and by an equivalent production install outside Docker — not by a real `docker build`. The first CI or host build is the real proof.
+- **Nothing behind a real proxy was exercised.** The `TRUSTED_PROXY` tests call `assertSameOrigin`/`clientIp` directly with synthetic requests. No request has gone through Caddy, so a misconfigured proxy that omits `x-forwarded-proto` would still present as a 403 in staging, not here.
+- **`clientIp` now returns `null` for every direct request.** That is what happened for browsers before too (they send no `x-forwarded-for`), so per-IP throttling is unchanged in practice — but an IP-based limit therefore does not protect a direct-to-node deployment. The account/email limits are unaffected.
+- **The seed guard proves refusal, not success.** The two script-level tests assert the exit code and message before any connection; the happy path (`bun run seed`) was not re-run after the change.
+- **CI has not run these commits.** The role-guard step and the build-time `dep-check` are in the workflow and the build, but the last green CI run predates this round.
+- **No browser flow was re-run.** The auth journey and E2E suite were not repeated; the changes touched same-origin checks, so the dev-server login was exercised only through the unit tests.
+
+## Platform settings
+
+`docs/platform-settings.md` is written and waiting for approval. It is a plan only: registry shape, AES-256-GCM secrets with an environment-only key and rotation, immutable versions with rollback, the runtime read path, check buttons, the go-live checklist, and the separate `admin/` app with its own login and mandatory 2FA. It also states the one real limitation up front: `NEXT_PUBLIC_*` values are compiled into the client bundle, so a registry change cannot alter client-rendered brand text until a later step (§6.3 of that file). Nothing from it has been built, and steps 1–2 stop for review before any admin UI.
