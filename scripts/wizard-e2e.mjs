@@ -18,7 +18,7 @@
  * EMAIL_PROVIDER=outbox and EMAIL_CRON_SECRET set, like scripts/auth-e2e.mjs.
  */
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
 import { loadLocalEnv } from "./lib/local-env.mjs";
@@ -83,14 +83,17 @@ const WIDTHS = [
 const THEMES = ["light", "dark"];
 
 let failures = 0;
+const results = [];
 
 async function step(scope, name, fn) {
   const started = Date.now();
   try {
     await fn();
+    results.push({ ok: true, scope, name, ms: Date.now() - started });
     console.log(`PASS  ${scope}: ${name} (${Date.now() - started} ms)`);
   } catch (error) {
     failures += 1;
+    results.push({ ok: false, scope, name, ms: Date.now() - started, error: String(error.message) });
     console.log(`FAIL  ${scope}: ${name}\n      ${String(error.message).split("\n")[0]}`);
   }
 }
@@ -198,7 +201,9 @@ for (const persona of PERSONAS) {
   });
 
   await step(persona.id, "step 3 applies the trade and its questions", async () => {
-    await page.getByRole("button", { name: persona.trade, exact: true }).click();
+    // The card's accessible name is the label plus its description, so match
+    // the prefix rather than the whole thing.
+    await page.getByRole("button", { name: new RegExp(`^${persona.trade}`) }).click();
     await page.waitForTimeout(150);
     await persona.answers(page);
     if (persona.id === "retail") {
@@ -221,7 +226,10 @@ for (const persona of PERSONAS) {
     assert.equal(await second.getByLabel("Business name").inputValue(), persona.name);
     assert.equal(await second.getByLabel("Country").inputValue(), persona.country.code);
     await goToStep(second, 3);
-    assert.equal(await second.getByRole("button", { name: persona.trade, exact: true }).getAttribute("aria-pressed"), "true");
+    assert.equal(
+      await second.getByRole("button", { name: new RegExp(`^${persona.trade}`) }).getAttribute("aria-pressed"),
+      "true",
+    );
     await reopened.close();
   });
 
@@ -332,6 +340,21 @@ for (const persona of PERSONAS) {
 }
 
 await browser.close();
+
+// CI uploads the screenshots with this file; it makes a failure readable
+// without paging through a long job log.
+await mkdir(shotsRoot, { recursive: true });
+const lines = [
+  `onboarding wizard run: ${results.filter((row) => row.ok).length}/${results.length} steps passed`,
+  "",
+  ...results.map(
+    (row) =>
+      `${row.ok ? "PASS" : "FAIL"}  ${row.scope}: ${row.name} (${row.ms} ms)${
+        row.ok ? "" : `\n      ${row.error}`
+      }`,
+  ),
+];
+await writeFile(path.join(shotsRoot, "summary.txt"), `${lines.join("\n")}\n`, "utf8");
 
 if (failures > 0) {
   console.log(`\n${failures} wizard step(s) failed`);
