@@ -429,6 +429,7 @@ export const messages = {
   "import.entity.products": "Products",
   "import.file": "Spreadsheet",
   "import.fileHint": "CSV or Excel (.xlsx). Up to 20,000 rows and 8 MB.",
+  "import.needBusiness": "Finish setup before importing, so rows have a business to belong to.",
   "import.chooseFile": "Choose file",
   "import.noFile": "No file chosen",
   "import.column": "File column",

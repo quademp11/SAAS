@@ -233,6 +233,7 @@ await step("import", "200 rows with 5 bad ones are reported, then 200 commit and
 
 await step("search", "Ctrl+K finds the customer and the product", async () => {
   await page.goto(`${base}/dashboard`);
+  await page.getByText("Harbour Catalogue").first().waitFor();
   await page.keyboard.press("Control+k");
   await page.getByLabel("Search commands").fill("Amina");
   await page.getByRole("button", { name: /Amina Traders/ }).waitFor({ timeout: 15000 });

@@ -60,7 +60,7 @@ function targetLabel(entity: Entity, target: string): string {
 }
 
 export default function ImportPage() {
-  const { business } = useActiveBusiness();
+  const { business, loading } = useActiveBusiness();
   const businessId = business?.id ?? null;
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -203,7 +203,18 @@ export default function ImportPage() {
         </div>
       ) : null}
 
-      {!result ? (
+      {!result && !business ? (
+        // Without a business there is nowhere to send the file; show a status
+        // instead of an input that would fail with "no business".
+        <Card className="mb-4">
+          <p className="flex items-center gap-2 text-[12.5px] text-muted" role="status">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+            {loading ? t("common.loading") : t("import.needBusiness")}
+          </p>
+        </Card>
+      ) : null}
+
+      {!result && business ? (
         <Card className="mb-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("import.entity")} htmlFor="import-entity">
