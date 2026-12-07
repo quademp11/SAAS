@@ -207,7 +207,7 @@ await step("import", "200 rows with 5 bad ones are reported, then 200 commit and
     throw new Error(`${error.message}\nimport responses: ${seen.join(" | ")}\npage: ${text}`);
   }
   await page.getByRole("button", { name: "Check rows" }).click();
-  await page.getByText("5 rows need fixing").waitFor({ timeout: 30000 });
+  await page.getByText("5 rows need fixing").first().waitFor({ timeout: 30000 });
   assert.equal(await page.getByRole("button", { name: /^Import \d+ rows/ }).isDisabled(), true);
 
   await page.getByLabel("Spreadsheet").setInputFiles({
@@ -222,7 +222,7 @@ await step("import", "200 rows with 5 bad ones are reported, then 200 commit and
   });
   await page.getByText("200 data rows").waitFor();
   await page.getByRole("button", { name: "Check rows" }).click();
-  await page.getByText("200 rows ready").waitFor({ timeout: 30000 });
+  await page.getByText("200 rows ready").first().waitFor({ timeout: 30000 });
   await page.getByRole("button", { name: /^Import 200 rows/ }).click();
   await page.getByRole("heading", { name: "Imported 200 rows" }).waitFor({ timeout: 60000 });
 
