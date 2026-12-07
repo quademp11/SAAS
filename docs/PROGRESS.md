@@ -619,3 +619,117 @@ Setup is now a real, resumable flow instead of a client-only wizard.
   exercised in tests only, and no reminder email exists for the trial end.
 - **Sample data is retail-shaped for every industry.** Pharmacy and salon get
   their own fields and modules, but their starter rows are still the retail set.
+
+## Fixes from 1b-i: wizard click-through, industry sample data, test timings (2026-12-07)
+
+### A1 — the wizard in a real browser
+
+- `scripts/wizard-e2e.mjs` (`bun run test:wizard`) signs up, verifies through the
+  local outbox, signs in, and drives retail, pharmacy and salon through every
+  step: Back and Continue, a country change that must move currency, tax naming
+  and date format, the trade questions, sample data, review and finish. It
+  reopens the wizard in a fresh context with the same cookies to prove the draft
+  resumes on the server, then checks the dashboard checklist and removes/loads
+  sample data with the one-click control.
+- CI runs it on the production build before the auth journey (that journey ends
+  by locking the IP out) and uploads `docs/wizard-screens` as an artifact:
+  every wizard step plus the dashboard checklist at 390, 820 and 1440 px in both
+  themes.
+- Reviewing run 25's 108 screenshots found two real problems, both fixed: the
+  sample-data banner squeezed its button text on phones, and the dashboard
+  showed the prototype mock above a live checklist for a different business.
+  A signed-in business now gets `src/components/live-dashboard.tsx`; signed-out
+  visitors keep the prototype.
+- The first CI run after the fix failed before the wizard step with
+  `preload not found "./tests/setup.ts"`: the committed `bunfig.toml` still named
+  the preload after the file was removed (Bun applies `setDefaultTimeout` per test
+  file, not through a preload). The `bunfig.toml` deletion is part of this batch.
+
+### A2 — sample rows shaped like the trade
+
+- `db/migrations/0009_sample_shapes.sql` adds custom-field `key`,
+  `customers.products.custom_fields`, and `business_staff`.
+- Pharmacy seeds medicines with batch and expiry placeholders; salon seeds
+  services plus three staff (Aisha Rahman, Bilal Khan, Nadia Yusuf); retail seeds
+  branded products. Every sample row keeps `is_sample` and `business_staff`
+  rows are sample-only, so removal stays one click.
+
+### A3 — slow tests
+
+Top ten on this machine (`bun test --timeout 60000`): password reset 7465 ms,
+env provider-refusal 7098 ms, balanced sale 6578 ms, TOTP login 6467 ms,
+throttled unknown address 6408 ms, recovery code 6308 ms, signup cap 6195 ms,
+onboarding tenant isolation 6108 ms, production startup without a key 6058 ms,
+bogus token 6036 ms. Each is a fresh PGlite database plus migrations; the work is
+the migration, not the assertion.
+
+Bun's `bunfig.toml [test] timeout` is ignored, and a preload does not reach later
+test files' timeouts, so every test file that migrates a database now starts with
+`setDefaultTimeout(30_000)` and a comment saying why. Plain `bun test` then
+passes on this laptop and in CI without a flag.
+
+## Phase 1b-ii: customers, products, suppliers, import, search (2026-12-07)
+
+- **Customers** (`src/server/customers.ts`): name, phone, email, address, tax
+  number, notes, credit limit (integer minor units) and payment terms, tags, and
+  owner-defined custom fields validated on every write. Duplicate detection by
+  phone or email normalises phone digits, and the quick-add form warns instead of
+  merging. Archive and bulk archive set `archived_at`; nothing is deleted, so a
+  future invoice can always render its customer. `create`, `update`, `archive`,
+  `restore`, `bulk_archive` and `bulk_restore` write audit rows with before/after.
+- **Products and services** (`src/server/products.ts`): name, SKU (unique per
+  business, case-insensitively, empty allowed), barcode, category, unit, price,
+  cost, tax rate, variants with optional SKU/price, track stock, tags and custom
+  fields. Money is integer minor units end to end. Categories, units and tags are
+  tenant rows; the form creates one inline from the dropdown. Archive also clears
+  `active`.
+- **Suppliers** (`src/server/suppliers.ts`): list, create, edit, archive, search.
+- **Import** (`src/server/imports.ts`, `/import`): CSV and Excel are parsed on the
+  server, columns are matched by header with a suggestion, and each row is
+  validated with per-row, per-field errors. Dry run writes nothing; commit is one
+  transaction with an `imports` row; undo archives exactly the rows that import
+  created (`customers.import_id`/`products.import_id`) and marks the record
+  undone. 5,000 rows insert in batches of 200 inside that transaction.
+- **Search** (`src/server/search.ts`): Ctrl+K calls `/search`, which runs three
+  capped, tenant-scoped queries plus a static page list. The palette falls back to
+  local pages when signed out and shows "Nothing matches" otherwise.
+- **Lists** (`src/components/records/records-screen.tsx`): one screen for all
+  three resources with server pagination, sorting, text filter, archive status,
+  tag/category filters, personal saved views, bulk archive/restore and CSV/Excel
+  export. Export goes through `export.data` and repeats the current filters.
+- **Permissions**: `customers.write`, `products.write`, `catalog.write` and
+  `import.run` join the matrix (sales: customers; manager and above: products,
+  catalogue, import; suppliers use `products.write`; exports use `export.data`;
+  field definitions use `settings.update`). Every new route has an
+  `ENDPOINT_POLICIES` entry, which the route-coverage test enforces by scanning
+  `src/app/api`.
+- **Labels**: every new heading, column, field, action, empty state, import step
+  and palette string is a key in `src/lib/i18n.ts`.
+- **Tests** (`tests/catalog.test.ts`): CRUD, archive/restore, custom-field types,
+  duplicate detection, SKU uniqueness, pagination/sort/search, import dry run and
+  commit refusal, 5,000-row commit and undo leaving hand-typed rows alone,
+  cross-tenant reads/edits/duplicates/search, personal saved views, CSV escaping
+  and the role matrix — all on PGlite locally and on real Postgres in CI.
+- **Browser run** (`scripts/catalog-e2e.mjs`, `bun run test:catalog`): custom
+  field + customer + product with an inline-created category, 200 rows with 5
+  invalid (refused), 200 committed and undone, Ctrl+K search, CSV download, and a
+  second business that sees nothing. It also writes screenshots of every new
+  screen at 390/820/1440 px in both themes for review.
+
+### Checks actually run for 1b-ii
+
+- `bun run typecheck` — pass.
+- `bun test tests/catalog.test.ts` — 18 pass, 0 fail, 5,000-row import + undo in
+  about 10.7 s on this machine.
+- `bun test` (whole suite) — 160 tests across 14 files: 154 pass, 2 skip,
+  4 fail. All four were the permission-matrix expectation table, which still
+  listed only the 1b-i endpoints; the table now covers the new routes and that
+  file re-runs 11/11 green.
+
+### Not verified in this round
+
+- **Local browser runs are impossible here**: no Docker and no Postgres on this
+  laptop, so the wizard and catalogue click-throughs run only in CI; screenshots
+  are downloaded from the artifact and reviewed.
+- **Invoices are untouched**: archiving a customer keeps history readable, but no
+  invoice screen was pointed at the new fields (1c).
