@@ -92,6 +92,12 @@ export const ENDPOINT_POLICIES = {
   "GET /api/businesses": null,
   "POST /api/businesses": null,
 
+  "GET /api/onboarding": null,
+  "POST /api/onboarding": null,
+  "POST /api/onboarding/:businessId/complete": "settings.update",
+  "POST /api/businesses/:businessId/sample-data": "settings.update",
+  "GET /api/businesses/:businessId/checklist": "business.read",
+
   "GET /api/businesses/:businessId/members": "member.read",
   "POST /api/businesses/:businessId/members": "member.invite",
   "PATCH /api/businesses/:businessId/members/:userId": "member.role.change",
