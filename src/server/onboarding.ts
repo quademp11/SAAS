@@ -540,9 +540,17 @@ export async function completeOnboarding(
 
     for (const field of template.customFields) {
       await tx.query(
-        `insert into business_custom_fields (business_id, entity, label, kind, options)
-         values ($1, $2, $3, $4, $5::jsonb)`,
-        [businessId, field.entity, t(field.labelKey), field.kind, JSON.stringify(field.options ?? [])],
+        `insert into business_custom_fields (business_id, entity, key, label, kind, options)
+         values ($1, $2, $3, $4, $5, $6::jsonb)
+         on conflict (business_id, entity, key) do update set label = excluded.label`,
+        [
+          businessId,
+          field.entity,
+          field.key,
+          t(field.labelKey),
+          field.kind,
+          JSON.stringify(field.options ?? []),
+        ],
       );
     }
 
@@ -615,8 +623,8 @@ async function insertSampleData(
     const rateName = product.taxRateName ?? defaultRate.name;
     const rateId = rateIds.get(rateName) ?? rateIds.get(defaultRate.name) ?? null;
     const inserted = await tx.query<{ id: string }>(
-      `insert into products (business_id, name, sku, category_id, unit, price_minor, cost_minor, tax_rate_id, is_sample)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, true) returning id`,
+      `insert into products (business_id, name, sku, category_id, unit, price_minor, cost_minor, tax_rate_id, custom_fields, is_sample)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, true) returning id`,
       [
         businessId,
         product.name,
@@ -626,9 +634,17 @@ async function insertSampleData(
         product.priceMinor,
         product.costMinor,
         rateId,
+        JSON.stringify(product.customFields ?? {}),
       ],
     );
     productIds.push(inserted[0]!.id);
+  }
+
+  for (const member of template.sample.staff) {
+    await tx.query(
+      `insert into business_staff (business_id, name, role, is_sample) values ($1, $2, $3, true)`,
+      [businessId, member.name, member.role],
+    );
   }
 
   let sequence = 1;
@@ -715,6 +731,7 @@ export async function setSampleData(
       await tx.query(`delete from invoices where is_sample`);
       await tx.query(`delete from products where is_sample`);
       await tx.query(`delete from customers where is_sample`);
+      await tx.query(`delete from business_staff where is_sample`);
     }
 
     const counts = await readSampleCounts(tx);

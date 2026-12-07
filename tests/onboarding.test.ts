@@ -190,6 +190,54 @@ describe("onboarding", () => {
     expect(data.modules.map((row) => row.module)).toContain("batches");
   });
 
+  test("sample rows take the shape of the industry", async () => {
+    const { db } = await freshDatabase();
+
+    async function seeded(email: string, industry: "retail" | "pharmacy" | "salon") {
+      const user = await verifiedUser(db, email);
+      const businessId = await draftFor(db, user.userId, { industry });
+      await completeOnboarding(db, user.userId, businessId, { ...RETAIL, industry });
+      const rows = await db.transaction(async (tx) => {
+        await tx.query("select set_config('app.business_id', $1, true)", [businessId]);
+        return {
+          products: await tx.query<{ name: string; custom_fields: Record<string, string> }>(
+            "select name, custom_fields from products where is_sample order by name",
+          ),
+          staff: await tx.query<{ name: string; role: string; is_sample: boolean }>(
+            "select name, role, is_sample from business_staff order by name",
+          ),
+        };
+      });
+      return { ...rows, businessId, userId: user.userId };
+    }
+
+    const pharmacy = await seeded("pharmacy-sample@example.test", "pharmacy");
+    expect(pharmacy.products.every((row) => row.custom_fields.batchNumber)).toBe(true);
+    expect(pharmacy.products.every((row) => /^\d{4}-\d{2}-\d{2}$/.test(row.custom_fields.expiryDate ?? ""))).toBe(true);
+    expect(pharmacy.products.map((row) => row.name)).toContain("Paracetamol 500 mg (20)");
+    expect(pharmacy.staff).toHaveLength(0);
+
+    const salon = await seeded("salon-sample@example.test", "salon");
+    expect(salon.products.map((row) => row.name)).toContain("Haircut & finish");
+    expect(salon.staff.map((row) => row.name)).toEqual(["Aisha Rahman", "Bilal Khan", "Nadia Yusuf"]);
+    expect(salon.staff.every((row) => row.is_sample)).toBe(true);
+    expect(salon.staff.map((row) => row.role)).toContain("Barber");
+
+    const retail = await seeded("retail-sample@example.test", "retail");
+    expect(retail.products.map((row) => row.name)).toContain("Basmati Rice 5 kg");
+    expect(retail.products.every((row) => row.custom_fields.brand)).toBe(true);
+    expect(retail.staff).toHaveLength(0);
+
+    // Removing sample data removes the industry-shaped rows too, staff included.
+    const salonCtx = await requireContext(db, salon.userId, salon.businessId, "settings.update");
+    await setSampleData(db, salonCtx, false);
+    const afterRemoval = await db.transaction(async (tx) => {
+      await tx.query("select set_config('app.business_id', $1, true)", [salon.businessId]);
+      return tx.query("select id from business_staff");
+    });
+    expect(afterRemoval).toHaveLength(0);
+  });
+
   test("sample data is removed without touching real rows, then loaded again", async () => {
     const { db } = await freshDatabase();
     const user = await verifiedUser(db, "samples@example.test");
