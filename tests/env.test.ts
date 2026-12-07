@@ -6,12 +6,17 @@
  * so they do not depend on this machine's `.env.local`.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test , setDefaultTimeout } from "bun:test";
 import { assertProductionEnvironment, assertProductionSettings, EnvironmentError } from "../src/server/env";
 import { settingsProblems } from "../src/server/settings/resolve";
 import { encryptSecret, keyId } from "../src/server/settings/crypto";
 import { freshDatabase } from "./support/db";
 import { resetSettingsCache } from "../src/server/settings/resolve";
+
+// Bun applies the default timeout per test file, and a migrated PGlite database
+// takes 5–9 seconds on a slow machine (the slowest measured test was 7.5s), past
+// Bun’s 5s default. 30s keeps plain `bun test` reliable without hiding a hang.
+setDefaultTimeout(30_000);
 
 const BRAND = {
   NEXT_PUBLIC_BRAND_DOMAIN: "ci.example.com",

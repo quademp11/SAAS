@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test , setDefaultTimeout } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { requireContext } from "../src/server/businesses";
@@ -14,6 +14,11 @@ import {
 } from "../src/server/rbac";
 import { freshDatabase } from "./support/db";
 import { addMemberAsOwner, ownerWithBusiness, verifiedUser } from "./support/fixtures";
+
+// Bun applies the default timeout per test file, and a migrated PGlite database
+// takes 5–9 seconds on a slow machine (the slowest measured test was 7.5s), past
+// Bun’s 5s default. 30s keeps plain `bun test` reliable without hiding a hang.
+setDefaultTimeout(30_000);
 
 const API_ROOT = path.join(process.cwd(), "src", "app", "api");
 

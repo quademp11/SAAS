@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test , setDefaultTimeout } from "bun:test";
 import {
   confirmTotpSetup,
   login,
@@ -14,6 +14,11 @@ import { PASSWORD } from "./support/fixtures";
 import { ConflictError, UnauthenticatedError, ValidationError } from "../src/server/errors";
 import { totpCode, totpCounter } from "../src/server/auth/totp";
 import { freshDatabase } from "./support/db";
+
+// Bun applies the default timeout per test file, and a migrated PGlite database
+// takes 5–9 seconds on a slow machine (the slowest measured test was 7.5s), past
+// Bun’s 5s default. 30s keeps plain `bun test` reliable without hiding a hang.
+setDefaultTimeout(30_000);
 
 const EMAIL = "owner@example.test";
 

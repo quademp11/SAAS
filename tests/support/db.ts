@@ -22,15 +22,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool } from "pg";
-import { setDefaultTimeout } from "bun:test";
 import { pgDb, type Db } from "../../src/server/db";
-
-// Bun loads each test file in its own module context, so a timeout set in the
-// bunfig preload does not reach these files. Every database test imports this
-// module, and building a migrated PGlite database takes 5–9 seconds on a loaded
-// laptop (the slowest measured test was 7.5s), which is past Bun's 5s default.
-// 30s keeps plain `bun test` trustworthy without hiding a real hang.
-setDefaultTimeout(30_000);
 
 export type TestDatabase = {
   db: Db;

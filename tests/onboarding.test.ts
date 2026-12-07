@@ -3,7 +3,7 @@
  * tenant isolation. Everything runs as `app_user` with RLS forced.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test , setDefaultTimeout } from "bun:test";
 import {
   completeOnboarding,
   formatInvoiceNumber,
@@ -21,6 +21,11 @@ import { COUNTRIES, findCountry, taxLabelKeyForCountry } from "../src/domain/cou
 import { findIndustry } from "../src/domain/industry-templates";
 import { freshDatabase } from "./support/db";
 import { verifiedUser } from "./support/fixtures";
+
+// Bun applies the default timeout per test file, and a migrated PGlite database
+// takes 5–9 seconds on a slow machine (the slowest measured test was 7.5s), past
+// Bun’s 5s default. 30s keeps plain `bun test` reliable without hiding a hang.
+setDefaultTimeout(30_000);
 
 const RETAIL = {
   name: "Marwa Trading",

@@ -8,7 +8,7 @@
  * when they own a business and have 2FA enabled.
  */
 
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test , setDefaultTimeout } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Db, Tx } from "../src/server/db";
 import { brand as staticBrand } from "../src/lib/brand";
@@ -51,6 +51,11 @@ import {
   settingsProblems,
 } from "../src/server/settings/resolve";
 import { freshDatabase } from "./support/db";
+
+// Bun applies the default timeout per test file, and a migrated PGlite database
+// takes 5–9 seconds on a slow machine (the slowest measured test was 7.5s), past
+// Bun’s 5s default. 30s keeps plain `bun test` reliable without hiding a hang.
+setDefaultTimeout(30_000);
 
 const KEY_A = randomBytes(32).toString("base64");
 const KEY_B = randomBytes(32).toString("base64");
