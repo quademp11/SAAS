@@ -18,7 +18,7 @@ const COLUMNS: RecordColumn[] = [
     ),
   },
   { key: "taxNumber", label: t("customers.col.taxNumber"), hideBelow: "md" },
-  { key: "creditLimitMinor", label: t("customers.col.creditLimit"), money: true, numeric: true, sort: "credit_limit_minor" },
+  { key: "creditLimitMinor", label: t("customers.col.creditLimit"), money: true, numeric: true, sort: "credit_limit_minor", hideBelow: "md" },
   {
     key: "paymentTermsDays",
     label: t("customers.col.terms"),

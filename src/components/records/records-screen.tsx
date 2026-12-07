@@ -15,15 +15,18 @@ import {
   ArrowDown,
   ArrowUp,
   Bookmark,
+  Building2,
   ChevronLeft,
   ChevronRight,
   Download,
   Loader2,
+  Package,
   Plus,
   RotateCcw,
   Search,
   Settings2,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -808,7 +811,7 @@ export function RecordsScreen(props: RecordsScreenProps) {
           </div>
         ) : rows.length === 0 ? (
           <EmptyState
-            icon={Search}
+            icon={kind === "customers" ? Users : kind === "products" ? Package : Building2}
             title={filtered ? t("list.emptyFiltered") : emptyTitle}
             body={filtered ? t("list.emptyFiltered") : emptyBody}
             action={
