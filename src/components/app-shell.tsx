@@ -9,6 +9,7 @@ import {
   Building2,
   ChevronDown,
   Command,
+  FileUp,
   LayoutDashboard,
   Moon,
   Package,
@@ -26,7 +27,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { brand, t } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { business } from "@/lib/data";
-import { Avatar, Progress, Toaster } from "./ui";
+import { t as tText } from "@/lib/i18n";
+import { useActiveBusiness } from "@/lib/live-business";
+import { Avatar, Dialog, Field, Input, Progress, Select, Toaster, toast } from "./ui";
 
 /* ----------------------------------------------------------------- brand */
 
@@ -85,11 +88,15 @@ function ThemeToggle() {
 
 /* ------------------------------------------------------------------ search */
 
-const commands = [
+type CommandItem = { label: string; hint: string; href: string; icon: typeof LayoutDashboard };
+
+const commands: CommandItem[] = [
   { label: "Dashboard", hint: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "New sale", hint: "Create an invoice", href: "/sales/new", icon: Plus },
-  { label: "Customers", hint: "Ledger and udhaar", href: "/customers/c-1042", icon: Users },
-  { label: "Inventory", hint: "Products and stock", href: "/inventory", icon: Package },
+  { label: "Customers", hint: "People you invoice", href: "/customers", icon: Users },
+  { label: "Products", hint: "What you sell", href: "/products", icon: Package },
+  { label: "Suppliers", hint: "Who you buy from", href: "/suppliers", icon: Building2 },
+  { label: "Import", hint: "CSV or Excel", href: "/import", icon: FileUp },
   { label: "Reports", hint: "Profit & loss", href: "/reports", icon: BarChart3 },
   { label: "Plans and pricing", hint: "Subscription", href: "/pricing", icon: ReceiptText },
   { label: "Design system", hint: "Tokens and components", href: "/design", icon: Sparkles },
@@ -97,17 +104,64 @@ const commands = [
 
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
+  const { business: liveBusiness } = useActiveBusiness();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [live, setLive] = useState<CommandItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Records come from the server, scoped to this business. Pages are local.
+  useEffect(() => {
+    const needle = query.trim();
+    if (!open || !liveBusiness || needle.length < 2) {
+      setLive([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/businesses/${liveBusiness.id}/search?q=${encodeURIComponent(needle)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) return;
+        const body = (await response.json()) as {
+          hits?: { kind: string; title: string; subtitle: string; href: string }[];
+        };
+        const icons: Record<string, typeof LayoutDashboard> = {
+          customer: Users,
+          product: Package,
+          supplier: Building2,
+          page: LayoutDashboard,
+        };
+        if (!cancelled) {
+          setLive(
+            (body.hits ?? []).map((hit) => ({
+              label: hit.title,
+              hint: hit.subtitle,
+              href: hit.href,
+              icon: icons[hit.kind] ?? LayoutDashboard,
+            })),
+          );
+        }
+      } catch {
+        /* an offline palette still lists pages */
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, query, liveBusiness]);
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return commands;
+    if (needle.length >= 2) return live;
     return commands.filter(
       (item) => item.label.toLowerCase().includes(needle) || item.hint.toLowerCase().includes(needle),
     );
-  }, [query]);
+  }, [query, live]);
 
   useEffect(() => {
     if (!open) return;
@@ -212,14 +266,16 @@ const navGroups = [
     label: "Sales",
     items: [
       { href: "/sales/new", label: "New sale", icon: Plus },
-      { href: "/customers/c-1042", label: "Customers", icon: Users },
-      { href: "/inventory", label: "Products", icon: Package },
+      { href: "/customers", label: tText("nav.customers"), icon: Users },
+      { href: "/products", label: tText("nav.products"), icon: Package },
+      { href: "/suppliers", label: tText("nav.suppliers"), icon: Building2 },
     ],
   },
   {
     label: "Money",
     items: [
       { href: "/reports", label: "Reports", icon: BarChart3 },
+      { href: "/import", label: tText("nav.import"), icon: FileUp },
       { href: "/pricing", label: "Plan & billing", icon: Wallet },
     ],
   },
@@ -227,6 +283,8 @@ const navGroups = [
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const { business: activeBusiness } = useActiveBusiness();
+  const displayName = activeBusiness?.name || business.name;
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2.5 px-4 pb-5 pt-5">
@@ -243,7 +301,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <Building2 className="h-3.5 w-3.5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[12.5px] font-semibold text-ink">{business.name}</span>
+            <span className="block truncate text-[12.5px] font-semibold text-ink">{displayName}</span>
             <span className="block truncate text-[10.5px] text-muted">
               {business.city} · {business.currency}
             </span>
@@ -258,9 +316,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <div className="nav-group-label">{group.label}</div>
             {group.items.map((item) => {
               const isActive =
-                item.href === "/customers/c-1042"
-                  ? pathname.startsWith("/customers")
-                  : pathname === item.href || (item.href === "/dashboard" && pathname === "/");
+                item.href === "/dashboard"
+                  ? pathname === item.href || pathname === "/"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
                 <Link
                   key={item.href}
@@ -317,7 +375,7 @@ function MobileTabs({ onMore }: { onMore: () => void }) {
   const tabs = [
     { href: "/dashboard", label: "Home", icon: LayoutDashboard },
     { href: "/sales/new", label: "Sell", icon: Plus },
-    { href: "/inventory", label: "Stock", icon: Package },
+    { href: "/products", label: "Stock", icon: Package },
     { href: "/reports", label: "Reports", icon: BarChart3 },
   ];
 
@@ -331,8 +389,8 @@ function MobileTabs({ onMore }: { onMore: () => void }) {
           const active =
             tab.href === "/sales/new"
               ? pathname === "/sales/new"
-              : tab.href === "/inventory"
-                ? pathname.startsWith("/inventory")
+              :             tab.href === "/products"
+                ? pathname.startsWith("/products")
                 : pathname.startsWith(tab.href);
           return (
             <Link
@@ -361,10 +419,130 @@ function MobileTabs({ onMore }: { onMore: () => void }) {
   );
 }
 
+/* --------------------------------------------------------------- quick add */
+
+function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { business: liveBusiness } = useActiveBusiness();
+  const [kind, setKind] = useState<"customers" | "products" | "suppliers">("customers");
+  const [name, setName] = useState("");
+  const [detail, setDetail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (open) {
+      setName("");
+      setDetail("");
+      setError("");
+    }
+  }, [open]);
+
+  const submit = async () => {
+    if (!liveBusiness || name.trim() === "") return;
+    setBusy(true);
+    setError("");
+    const payload: Record<string, unknown> = { name: name.trim() };
+    if (kind === "products") payload.priceMinor = Math.round(Number(detail || 0) * 100);
+    else payload.phone = detail.trim();
+    try {
+      const response = await fetch(`/api/businesses/${liveBusiness.id}/${kind}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const message = (body as { error?: { message?: string } }).error?.message;
+        setError(message ?? tText("common.error"));
+        return;
+      }
+      toast(tText("quickAdd.saved", { name: name.trim() }));
+      window.dispatchEvent(new CustomEvent("app:record-added", { detail: kind }));
+      onClose();
+    } catch {
+      setError(tText("common.error"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} label={tText("quickAdd.title")} width={420}>
+      <div className="p-5">
+        <h2 className="text-[15px] font-semibold text-ink">{tText("quickAdd.title")}</h2>
+        <div className="mt-3 space-y-3">
+          <Field label={tText("nav.quickAdd")} htmlFor="quick-kind">
+            <Select
+              id="quick-kind"
+              value={kind}
+              onChange={(event) => setKind(event.target.value as typeof kind)}
+            >
+              <option value="customers">{tText("nav.quickAddCustomer")}</option>
+              <option value="products">{tText("nav.quickAddProduct")}</option>
+              <option value="suppliers">{tText("nav.quickAddSupplier")}</option>
+            </Select>
+          </Field>
+          <Field
+            label={
+              kind === "products"
+                ? tText("quickAdd.productName")
+                : kind === "suppliers"
+                  ? tText("quickAdd.supplierName")
+                  : tText("quickAdd.customerName")
+            }
+            htmlFor="quick-name"
+          >
+            <Input
+              id="quick-name"
+              autoFocus
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+            />
+          </Field>
+          <Field label={kind === "products" ? tText("quickAdd.price") : tText("quickAdd.phone")} htmlFor="quick-detail">
+            <Input
+              id="quick-detail"
+              inputMode={kind === "products" ? "decimal" : "tel"}
+              value={detail}
+              onChange={(event) => setDetail(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+            />
+          </Field>
+        </div>
+        {error ? (
+          <p className="mt-3 text-[12px] font-medium text-[var(--bad)]" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="mt-4 flex justify-end gap-2">
+          <button className="btn btn-ghost" onClick={onClose}>
+            {tText("common.cancel")}
+          </button>
+          <button className="btn btn-primary" onClick={() => void submit()} disabled={busy || name.trim() === ""}>
+            {busy ? tText("common.saving") : tText("common.save")}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 /* ------------------------------------------------------------------ shell */
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -418,6 +596,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
 
           <div className="ms-auto flex items-center gap-1">
+            <button
+              className="icon-btn"
+              onClick={() => setQuickOpen(true)}
+              aria-label={tText("nav.quickAdd")}
+              title={tText("nav.quickAdd")}
+            >
+              <Plus />
+            </button>
             <button className="icon-btn lg:hidden" onClick={() => setPaletteOpen(true)} aria-label="Search">
               <Search />
             </button>
@@ -444,6 +630,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <MobileTabs onMore={() => setPaletteOpen(true)} />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <QuickAdd open={quickOpen} onClose={() => setQuickOpen(false)} />
       <Toaster />
     </div>
   );

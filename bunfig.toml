@@ -1,4 +1,0 @@
-[test]
-# Raises the per-test timeout so plain `bun test` is reliable on slow machines.
-# See tests/setup.ts for the measured numbers.
-preload = ["./tests/setup.ts"]

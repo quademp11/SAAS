@@ -79,27 +79,72 @@ describe("route coverage", () => {
 describe("role permission matrix", () => {
   const endpoints = Object.keys(ENDPOINT_POLICIES) as EndpointKey[];
 
+  // Reads need only business.read, so every member may open a list or a record.
+  const READS: EndpointKey[] = [
+    "GET /api/businesses/:businessId/customers",
+    "GET /api/businesses/:businessId/customers/duplicates",
+    "GET /api/businesses/:businessId/customers/:customerId",
+    "GET /api/businesses/:businessId/products",
+    "GET /api/businesses/:businessId/products/:productId",
+    "GET /api/businesses/:businessId/suppliers",
+    "GET /api/businesses/:businessId/catalog",
+    "GET /api/businesses/:businessId/fields",
+    "GET /api/businesses/:businessId/search",
+    "GET /api/businesses/:businessId/views",
+    "POST /api/businesses/:businessId/views",
+    "DELETE /api/businesses/:businessId/views/:viewId",
+    "GET /api/businesses/:businessId/checklist",
+  ];
+  const CUSTOMER_WRITES: EndpointKey[] = [
+    "POST /api/businesses/:businessId/customers",
+    "PATCH /api/businesses/:businessId/customers/bulk",
+    "PATCH /api/businesses/:businessId/customers/:customerId",
+    "DELETE /api/businesses/:businessId/customers/:customerId",
+  ];
+  const PRODUCT_WRITES: EndpointKey[] = [
+    "POST /api/businesses/:businessId/products",
+    "PATCH /api/businesses/:businessId/products/bulk",
+    "PATCH /api/businesses/:businessId/products/:productId",
+    "DELETE /api/businesses/:businessId/products/:productId",
+    "POST /api/businesses/:businessId/suppliers",
+    "PATCH /api/businesses/:businessId/suppliers/:supplierId",
+    "DELETE /api/businesses/:businessId/suppliers/:supplierId",
+    "POST /api/businesses/:businessId/catalog",
+  ];
+  const IMPORT_WRITES: EndpointKey[] = [
+    "POST /api/businesses/:businessId/imports",
+    "POST /api/businesses/:businessId/imports/:importId/undo",
+  ];
+  const EXPORT: EndpointKey = "GET /api/businesses/:businessId/export";
+
   const allowedFor: Record<Role, EndpointKey[]> = {
     owner: endpoints,
     admin: endpoints,
     manager: [
+      ...READS,
+      ...CUSTOMER_WRITES,
+      ...PRODUCT_WRITES,
+      ...IMPORT_WRITES,
+      EXPORT,
       "GET /api/businesses/:businessId/members",
       "GET /api/businesses/:businessId/trial-balance",
       "POST /api/businesses/:businessId/journal",
-      "GET /api/businesses/:businessId/checklist",
     ],
     sales: [
+      ...READS,
+      ...CUSTOMER_WRITES,
+      EXPORT,
       "GET /api/businesses/:businessId/members",
-      "GET /api/businesses/:businessId/checklist",
     ],
     accountant: [
+      ...READS,
+      EXPORT,
       "GET /api/businesses/:businessId/audit",
       "GET /api/businesses/:businessId/trial-balance",
-      "GET /api/businesses/:businessId/checklist",
       "GET /api/onboarding",
       "POST /api/onboarding",
     ],
-    viewer: ["GET /api/businesses/:businessId/checklist"],
+    viewer: READS,
   };
 
   for (const role of ROLES) {

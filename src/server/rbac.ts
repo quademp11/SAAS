@@ -22,6 +22,10 @@ export const PERMISSIONS = [
   "settings.update",
   "billing.manage",
   "export.data",
+  "customers.write",
+  "products.write",
+  "catalog.write",
+  "import.run",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -39,8 +43,12 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "ledger.post",
     "settings.read",
     "export.data",
+    "customers.write",
+    "products.write",
+    "catalog.write",
+    "import.run",
   ],
-  sales: ["business.read", "member.read"],
+  sales: ["business.read", "member.read", "customers.write", "export.data"],
   accountant: ["business.read", "ledger.read", "audit.read", "export.data"],
   viewer: ["business.read"],
 };
@@ -97,6 +105,42 @@ export const ENDPOINT_POLICIES = {
   "POST /api/onboarding/:businessId/complete": "settings.update",
   "POST /api/businesses/:businessId/sample-data": "settings.update",
   "GET /api/businesses/:businessId/checklist": "business.read",
+
+  "GET /api/businesses/:businessId/customers": "business.read",
+  "POST /api/businesses/:businessId/customers": "customers.write",
+  "GET /api/businesses/:businessId/customers/duplicates": "business.read",
+  "PATCH /api/businesses/:businessId/customers/bulk": "customers.write",
+  "GET /api/businesses/:businessId/customers/:customerId": "business.read",
+  "PATCH /api/businesses/:businessId/customers/:customerId": "customers.write",
+  "DELETE /api/businesses/:businessId/customers/:customerId": "customers.write",
+
+  "GET /api/businesses/:businessId/products": "business.read",
+  "POST /api/businesses/:businessId/products": "products.write",
+  "PATCH /api/businesses/:businessId/products/bulk": "products.write",
+  "GET /api/businesses/:businessId/products/:productId": "business.read",
+  "PATCH /api/businesses/:businessId/products/:productId": "products.write",
+  "DELETE /api/businesses/:businessId/products/:productId": "products.write",
+
+  "GET /api/businesses/:businessId/suppliers": "business.read",
+  "POST /api/businesses/:businessId/suppliers": "products.write",
+  "PATCH /api/businesses/:businessId/suppliers/:supplierId": "products.write",
+  "DELETE /api/businesses/:businessId/suppliers/:supplierId": "products.write",
+
+  "GET /api/businesses/:businessId/catalog": "business.read",
+  "POST /api/businesses/:businessId/catalog": "catalog.write",
+
+  "GET /api/businesses/:businessId/fields": "business.read",
+  "POST /api/businesses/:businessId/fields": "settings.update",
+
+  "POST /api/businesses/:businessId/imports": "import.run",
+  "POST /api/businesses/:businessId/imports/:importId/undo": "import.run",
+
+  "GET /api/businesses/:businessId/export": "export.data",
+  "GET /api/businesses/:businessId/search": "business.read",
+
+  "GET /api/businesses/:businessId/views": "business.read",
+  "POST /api/businesses/:businessId/views": "business.read",
+  "DELETE /api/businesses/:businessId/views/:viewId": "business.read",
 
   "GET /api/businesses/:businessId/members": "member.read",
   "POST /api/businesses/:businessId/members": "member.invite",

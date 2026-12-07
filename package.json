@@ -23,6 +23,7 @@
     "test:e2e": "bun scripts/e2e.mjs",
     "test:auth-e2e": "bun scripts/auth-e2e.mjs",
     "test:wizard": "bun scripts/wizard-e2e.mjs",
+    "test:catalog": "bun scripts/catalog-e2e.mjs",
     "test:a11y": "bun scripts/a11y.mjs",
     "test:a11y:account": "bun scripts/account-audit.mjs",
     "test:keyboard": "bun scripts/keyboard.mjs"
@@ -33,7 +34,8 @@
     "next": "^15.5.0",
     "pg": "^8.23.1",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
