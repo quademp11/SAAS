@@ -139,6 +139,23 @@ jobs:
       - name: Keyboard pass
         run: SHOT_BASE=http://127.0.0.1:3100 bun run test:keyboard
 
+      # Runs before the auth journey: that journey ends by locking the IP out
+      # for 30 seconds, which would break this run's sign-ins.
+      - name: Onboarding wizard click-through
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:wizard
+
+      - name: Upload wizard screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wizard-screenshots
+          path: docs/wizard-screens
+          if-no-files-found: warn
+
       - name: Auth journey click-through
         env:
           SHOT_BASE: http://127.0.0.1:3100

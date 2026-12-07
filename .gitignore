@@ -67,3 +67,6 @@ scratch/
 
 # local browser binaries for the screenshot script
 .playwright-browsers/
+
+# generated wizard screenshots (CI uploads them as an artifact)
+docs/wizard-screens/

@@ -29,6 +29,7 @@ import {
   topProducts,
 } from "@/lib/data";
 import { money, percent } from "@/lib/money";
+import { SetupPanel } from "@/components/setup-panel";
 
 const toneStyles: Record<string, string> = {
   bad: "var(--bad)",
@@ -39,6 +40,7 @@ const toneStyles: Record<string, string> = {
 export default function DashboardPage() {
   return (
     <>
+      <SetupPanel />
       <PageHeader
         eyebrow="Tuesday, 1 December 2026"
         title={`Good evening, ${business.owner.split(" ")[0]}`}
