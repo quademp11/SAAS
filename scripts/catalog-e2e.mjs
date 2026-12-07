@@ -163,7 +163,7 @@ await step("customers", "a custom field is created and used on a customer", asyn
   await page.getByLabel("Loyalty tier").selectOption("Gold");
   await page.getByLabel("Birthday").fill("1990-04-02");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("cell", { name: /Amina Traders/ }).waitFor();
+  await page.getByRole("cell", { name: "Amina Traders", exact: true }).waitFor();
 });
 
 await step("products", "an owner creates a category inline and a product with a price", async () => {
@@ -178,7 +178,7 @@ await step("products", "an owner creates a category inline and a product with a 
   await page.getByLabel(/^Price/).fill("42.50");
   await page.getByLabel("Track stock").click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("cell", { name: /House blend 250g/ }).waitFor();
+  await page.getByRole("cell", { name: "House blend 250g", exact: true }).waitFor();
 });
 
 await step("import", "200 rows with 5 bad ones are reported, then 200 commit and undo", async () => {
@@ -233,7 +233,7 @@ await step("search", "Ctrl+K finds the customer and the product", async () => {
 
 await step("export", "the customers CSV downloads and includes the row", async () => {
   await page.goto(`${base}/customers`);
-  await page.getByRole("cell", { name: /Amina Traders/ }).waitFor();
+  await page.getByRole("cell", { name: "Amina Traders", exact: true }).waitFor();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("link", { name: "CSV" }).click(),
