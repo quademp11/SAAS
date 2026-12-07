@@ -570,3 +570,52 @@ Separate Next app, own `package.json` and `bun.lock`, own port (3200) and cookie
   the build phase.
 - **No screenshots or visual review of the admin screens**, beyond the axe and
   keyboard runs.
+
+## Phase 1b-i: setup, templates as data, sample data and the trial clock (2026-12-07)
+
+Setup is now a real, resumable flow instead of a client-only wizard.
+
+- **Draft and resume.** `GET/POST /api/onboarding` reads and saves a draft
+  (`onboarding_step`, `onboarding_draft` and the settings columns on the
+  `businesses` row). Saving happens before completion and creates no template
+  rows, so a reloaded wizard shows exactly what was entered.
+- **Completion is one transaction.** `POST /api/onboarding/:businessId/complete`
+  applies the industry template, writes the tenant's tax rates, categories,
+  units, modules and custom fields, loads the sample rows when asked and starts
+  a ten-day trial. A business cannot be completed twice (`409`).
+- **Sample data is marked.** Seeded customers, products and invoices carry
+  `is_sample`, so `POST /api/businesses/:businessId/sample-data` can remove and
+  reload them without touching real rows.
+- **Checklist follows real rows.** `GET /api/businesses/:businessId/checklist`
+  reports whether a product, customer, invoice and second member exist; it is
+  not a stored set of ticks.
+- **Data, not branches.** `src/domain/countries.ts` holds currency, tax defaults,
+  timezones and fiscal year; `src/domain/industry-templates.ts` holds terminology,
+  modules and starter rows (retail, pharmacy, salon, other); `src/lib/i18n.ts`
+  holds the labels, including the country-specific name of the tax.
+- **Permissions.** Saving a draft needs only a signed-in, verified member;
+  completing and sample data need `settings.update`; the checklist needs
+  `business.read`, so a viewer can follow setup but cannot finish it.
+
+### Checks actually run for this round
+
+- `bun run typecheck` — pass.
+- `bun test tests/onboarding.test.ts` — 13 pass, 0 fail.
+- `bun test tests/permissions.test.ts tests/onboarding.test.ts` — 24 pass, 0 fail.
+- `bun test --timeout 60000` (whole suite on this machine) — 138 pass, 2 skip,
+  0 fail, 141 tests across 13 files. The default 5s per-test limit times out
+  about a hundred PGlite tests on this laptop under load; CI, which runs plain
+  `bun test`, is the authority.
+- **CI run 47855933196 on `081de5f` — pass, both jobs.** `verify`: typecheck,
+  PGlite and real-Postgres suites, RLS role check, build, click-through,
+  accessibility, keyboard and auth journey. `admin`: typecheck and build.
+
+### Not verified in this round
+
+- **The wizard was not clicked through in a browser.** The API has tests; the
+  rewritten `src/app/onboarding/page.tsx` was only typechecked and built, not
+  driven screen by screen.
+- **No phone or real business used it.** Sample rows and the ten-day trial were
+  exercised in tests only, and no reminder email exists for the trial end.
+- **Sample data is retail-shaped for every industry.** Pharmacy and salon get
+  their own fields and modules, but their starter rows are still the retail set.
