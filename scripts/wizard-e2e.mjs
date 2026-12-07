@@ -141,6 +141,21 @@ async function goToStep(page, target) {
   throw new Error(`could not reach step ${target}`);
 }
 
+/** Wait until the server draft matches the screen (the wizard autosaves). */
+async function waitForDraft(page, predicate) {
+  const deadline = Date.now() + 20000;
+  let last = null;
+  while (Date.now() < deadline) {
+    const response = await page.request.get(`${base}/api/onboarding`);
+    const body = await response.json().catch(() => ({}));
+    const business = body?.onboarding?.business;
+    last = business ?? null;
+    if (business && predicate(business, body.onboarding)) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`the draft was not saved: ${JSON.stringify(last)}`);
+}
+
 async function signUpAndSignIn(context, email) {
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
@@ -215,6 +230,8 @@ for (const persona of PERSONAS) {
   });
 
   await step(persona.id, "the draft resumes in a new browser", async () => {
+    // Autosave is debounced; wait for the server before closing anything.
+    await waitForDraft(page, (business) => business.industry === persona.id);
     const savedState = await context.storageState();
     const reopened = await browser.newContext({ storageState: savedState, viewport: { width: 1440, height: 960 } });
     const second = await reopened.newPage();

@@ -644,6 +644,12 @@ Setup is now a real, resumable flow instead of a client-only wizard.
   `preload not found "./tests/setup.ts"`: the committed `bunfig.toml` still named
   the preload after the file was removed (Bun applies `setDefaultTimeout` per test
   file, not through a preload). The `bunfig.toml` deletion is part of this batch.
+- CI then caught a real wizard bug: the draft only saved on Continue/Back, so a
+  trade chosen on step 3 (and its answers) was lost if the browser closed before
+  continuing — pharmacy and salon failed resume, retail passed only because
+  retail was the stored default. The wizard now autosaves every change (debounced,
+  serialised, and skipped on first load so opening the page creates nothing), and
+  the test waits for the server draft before reopening the browser.
 
 ### A2 — sample rows shaped like the trade
 

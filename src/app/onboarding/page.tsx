@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BrandMark, Wordmark } from "@/components/app-shell";
 import { Button, Field, Input, Progress, Switch } from "@/components/ui";
 import { cn } from "@/lib/cn";
@@ -97,6 +97,25 @@ const INITIAL: State = {
   trialEndsAt: null,
 };
 
+/** Everything the server draft stores. Step is saved separately on navigation. */
+function draftSnapshot(state: State): string {
+  return JSON.stringify({
+    name: state.name,
+    country: state.country,
+    currency: state.currency,
+    timezone: state.timezone,
+    taxInclusive: state.taxInclusive,
+    taxRates: state.taxRates,
+    fiscalYearStartMonth: state.fiscalYearStartMonth,
+    invoiceNumberFormat: state.invoiceNumberFormat,
+    dateFormat: state.dateFormat,
+    numberFormat: state.numberFormat,
+    industry: state.industry,
+    industryAnswers: state.industryAnswers,
+    sampleData: state.sampleData,
+  });
+}
+
 export default function OnboardingPage() {
   const [state, setState] = useState<State>(INITIAL);
   const [step, setStep] = useState(1);
@@ -107,6 +126,19 @@ export default function OnboardingPage() {
   const [notSignedIn, setNotSignedIn] = useState(false);
   const [unverified, setUnverified] = useState(false);
   const [done, setDone] = useState(false);
+
+  // Autosave: a trade chosen on step 3 used to live only in React state until
+  // Continue was pressed, so closing the browser lost it. The debounced flush
+  // persists every change and serialises overlapping saves (a new change while
+  // one request is in flight is saved by the same loop afterwards).
+  const snapshot = draftSnapshot(state);
+  const latestSnapshot = useRef(snapshot);
+  const savedSnapshot = useRef("");
+  const stepRef = useRef(step);
+  const flushing = useRef(false);
+  const hydrated = useRef(false);
+  latestSnapshot.current = snapshot;
+  stepRef.current = step;
 
   useEffect(() => {
     let cancelled = false;
@@ -180,6 +212,38 @@ export default function OnboardingPage() {
       cancelled = true;
     };
   }, []);
+
+  async function flushDraft() {
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      while (latestSnapshot.current !== savedSnapshot.current) {
+        const target = latestSnapshot.current;
+        const businessId = await save(stepRef.current);
+        if (!businessId) break;
+        savedSnapshot.current = target;
+      }
+    } finally {
+      flushing.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (loading || done) return;
+    // Opening the wizard must not create a draft (or a business) on its own:
+    // the first render after loading becomes the saved baseline.
+    if (!hydrated.current) {
+      hydrated.current = true;
+      savedSnapshot.current = snapshot;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void flushDraft();
+    }, 700);
+    return () => window.clearTimeout(timer);
+    // flushDraft is stable enough for this effect: it reads refs, not values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, loading, done]);
 
   const template = useMemo(() => findIndustry(state.industry), [state.industry]);
   const country = useMemo(() => findCountry(state.country), [state.country]);
