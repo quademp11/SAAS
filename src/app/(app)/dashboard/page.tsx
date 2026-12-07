@@ -29,7 +29,8 @@ import {
   topProducts,
 } from "@/lib/data";
 import { money, percent } from "@/lib/money";
-import { SetupPanel } from "@/components/setup-panel";
+import { LiveDashboard, type LiveBusiness } from "@/components/live-dashboard";
+import { useEffect, useState } from "react";
 
 const toneStyles: Record<string, string> = {
   bad: "var(--bad)",
@@ -38,9 +39,41 @@ const toneStyles: Record<string, string> = {
 };
 
 export default function DashboardPage() {
+  const live = useLiveBusiness();
+  if (live) return <LiveDashboard business={live} />;
+  return <PrototypeDashboard />;
+}
+
+/** The signed-in user's completed business, or null for the prototype screens. */
+function useLiveBusiness(): LiveBusiness | null {
+  const [business, setBusiness] = useState<LiveBusiness | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch("/api/onboarding", { cache: "no-store" });
+        if (!response.ok) return;
+        const body = (await response.json()) as {
+          onboarding?: {
+            business: LiveBusiness & { onboardingCompletedAt: string | null };
+          } | null;
+        };
+        const found = body.onboarding?.business;
+        if (!cancelled && found?.onboardingCompletedAt) setBusiness(found);
+      } catch {
+        // Signed out or offline: the prototype dashboard is the fallback.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return business;
+}
+
+function PrototypeDashboard() {
   return (
     <>
-      <SetupPanel />
       <PageHeader
         eyebrow="Tuesday, 1 December 2026"
         title={`Good evening, ${business.owner.split(" ")[0]}`}

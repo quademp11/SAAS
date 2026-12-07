@@ -217,6 +217,8 @@ export const messages = {
   "sample.marked": "Sample",
 
   // -------------------------------------------------------------- dashboard
+  "dashboard.eyebrow": "Home",
+  "dashboard.title": "Your business at a glance",
   "dashboard.greeting": "Hello, {name}",
   "dashboard.subtitle": "Here is where {business} stands.",
   "dashboard.trial": "{days} days left in your trial.",

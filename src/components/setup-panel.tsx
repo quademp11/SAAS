@@ -181,24 +181,28 @@ export function SetupPanel() {
         ))}
       </ul>
 
-      <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+      <div className="mt-3 flex flex-col gap-2.5 border-t border-line pt-3 sm:flex-row sm:items-center sm:gap-3">
         {sampleTotal > 0 ? (
           <>
-            <span className="flex min-w-0 flex-1 items-center gap-2 text-[11.5px] text-ink-2">
-              <Badge tone="info">{t("sample.marked")}</Badge>
-              <span className="min-w-0">
+            <span className="flex min-w-0 flex-1 items-start gap-2 text-[11.5px] text-ink-2">
+              <Badge tone="info" className="mt-0.5 shrink-0">
+                {t("sample.marked")}
+              </Badge>
+              <span className="min-w-0 leading-relaxed">
                 <span className="font-medium text-ink">{t("sample.banner")}</span>{" "}
                 <span className="text-muted">{t("sample.bannerBody")}</span>
               </span>
             </span>
-            <Button size="sm" onClick={() => toggleSample(false)} disabled={busy}>
+            <Button size="sm" className="self-start sm:self-auto" onClick={() => toggleSample(false)} disabled={busy}>
               {busy ? t("onboarding.saving") : t("sample.remove")}
             </Button>
           </>
         ) : (
           <>
-            <span className="min-w-0 flex-1 text-[11.5px] text-muted">{t("onboarding.sample.realNote")}</span>
-            <Button size="sm" onClick={() => toggleSample(true)} disabled={busy}>
+            <span className="min-w-0 flex-1 text-[11.5px] leading-relaxed text-muted">
+              {t("onboarding.sample.realNote")}
+            </span>
+            <Button size="sm" className="self-start sm:self-auto" onClick={() => toggleSample(true)} disabled={busy}>
               {busy ? t("onboarding.saving") : t("sample.load")}
             </Button>
           </>
