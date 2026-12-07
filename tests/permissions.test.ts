@@ -81,13 +81,20 @@ describe("role permission matrix", () => {
       "GET /api/businesses/:businessId/members",
       "GET /api/businesses/:businessId/trial-balance",
       "POST /api/businesses/:businessId/journal",
+      "GET /api/businesses/:businessId/checklist",
     ],
-    sales: ["GET /api/businesses/:businessId/members"],
+    sales: [
+      "GET /api/businesses/:businessId/members",
+      "GET /api/businesses/:businessId/checklist",
+    ],
     accountant: [
       "GET /api/businesses/:businessId/audit",
       "GET /api/businesses/:businessId/trial-balance",
+      "GET /api/businesses/:businessId/checklist",
+      "GET /api/onboarding",
+      "POST /api/onboarding",
     ],
-    viewer: [],
+    viewer: ["GET /api/businesses/:businessId/checklist"],
   };
 
   for (const role of ROLES) {
