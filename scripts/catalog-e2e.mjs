@@ -156,7 +156,7 @@ await step("customers", "a custom field is created and used on a customer", asyn
 
   await page.goto(`${base}/customers`);
   await page.getByRole("heading", { name: "Customers", exact: true }).waitFor();
-  await page.getByRole("button", { name: /New customer/ }).click();
+  await page.getByRole("button", { name: /New customer/ }).first().click();
   await page.getByLabel(/^Name/).fill("Amina Traders");
   await page.getByLabel(/^Phone/).fill("+971 50 111 2233");
   await page.getByLabel(/^Email/).fill("amina@example.test");
@@ -169,7 +169,7 @@ await step("customers", "a custom field is created and used on a customer", asyn
 await step("products", "an owner creates a category inline and a product with a price", async () => {
   await page.goto(`${base}/products`);
   await page.getByRole("heading", { name: "Products and services" }).waitFor();
-  await page.getByRole("button", { name: /New product/ }).click();
+  await page.getByRole("button", { name: /New product/ }).first().click();
   await page.getByLabel(/^Name/).fill("House blend 250g");
   await page.getByLabel(/^SKU/).fill("BLEND-250");
   await page.getByRole("button", { name: "New Category" }).click();
@@ -182,6 +182,11 @@ await step("products", "an owner creates a category inline and a product with a 
 });
 
 await step("import", "200 rows with 5 bad ones are reported, then 200 commit and undo", async () => {
+  const seen = [];
+  page.on("response", async (response) => {
+    if (!response.url().includes("/imports")) return;
+    seen.push(`${response.status()} ${(await response.text().catch(() => "")).slice(0, 400)}`);
+  });
   await page.goto(`${base}/import`);
   await page.getByRole("heading", { name: "Import customers or products" }).waitFor();
   await page.getByLabel("Spreadsheet").setInputFiles({
@@ -195,7 +200,12 @@ await step("import", "200 rows with 5 bad ones are reported, then 200 commit and
       ]),
     ),
   });
-  await page.getByText("200 data rows").waitFor();
+  try {
+    await page.getByText("200 data rows").waitFor();
+  } catch (error) {
+    const text = (await page.locator("body").innerText()).slice(0, 700);
+    throw new Error(`${error.message}\nimport responses: ${seen.join(" | ")}\npage: ${text}`);
+  }
   await page.getByRole("button", { name: "Check rows" }).click();
   await page.getByText("5 rows need fixing").waitFor({ timeout: 30000 });
   assert.equal(await page.getByRole("button", { name: /^Import \d+ rows/ }).isDisabled(), true);
