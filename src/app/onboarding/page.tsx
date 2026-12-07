@@ -323,6 +323,9 @@ export default function OnboardingPage() {
         return null;
       }
       setState((current) => ({ ...current, businessId: body.businessId ?? current.businessId, step: nextStep }));
+      // A Back/Continue save already persisted this snapshot; without this the
+      // autosave timer could fire afterwards and write the old step back.
+      savedSnapshot.current = draftSnapshot(state);
       setMessage(t("onboarding.saved"));
       return body.businessId ?? null;
     } catch {
