@@ -27,7 +27,7 @@ import { analyzeImport, commitImport, parseCsv, parseSpreadsheet, suggestMapping
 import { searchBusiness } from "../src/server/search";
 import { deleteView, listViews, saveView } from "../src/server/views";
 import { allCustomers } from "../src/server/customers";
-import { toCsv } from "../src/server/list-query";
+import { toCsv, toXlsx } from "../src/server/list-query";
 import type { ListParams } from "../src/server/list-query";
 import { withTenant } from "../src/server/db";
 import { requireContext } from "../src/server/businesses";
@@ -426,6 +426,57 @@ describe("search, views and export", () => {
   });
 });
 
+describe("Excel files", () => {
+  test("an .xlsx workbook is parsed and imported like a CSV", async () => {
+    const XLSX = await import("xlsx");
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      book,
+      XLSX.utils.aoa_to_sheet([
+        ["Name", "Phone", "Email"],
+        ["Excel customer", "+971500000321", "excel@example.test"],
+      ]),
+      "Customers",
+    );
+    const bytes = new Uint8Array(XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer);
+
+    const parsed = await parseSpreadsheet("customers.xlsx", bytes);
+    expect(parsed.headers).toEqual(["Name", "Phone", "Email"]);
+    expect(parsed.rows).toEqual([["Excel customer", "+971500000321", "excel@example.test"]]);
+
+    const { db } = await freshDatabase();
+    const { ctx } = await ownerWithBusiness(db, "Excel");
+    const result = await commitImport(db, ctx, {
+      entity: "customers",
+      fileName: "customers.xlsx",
+      sheet: parsed,
+      mapping: suggestMapping("customers", parsed.headers),
+    });
+    expect(result.createdRows).toBe(1);
+    const saved = await listCustomers(db, ctx, params({ q: "Excel customer" }));
+    expect(saved.rows[0]!.email).toBe("excel@example.test");
+  });
+
+  test("an Excel export opens with the same headers and values", async () => {
+    const XLSX = await import("xlsx");
+    const bytes = await toXlsx(
+      [
+        { key: "name", label: "Name" },
+        { key: "price", label: "Price" },
+      ],
+      [{ name: "Traders, LLC", price: "42.50" }],
+      "Products",
+    );
+    const book = XLSX.read(bytes, { type: "buffer" });
+    const sheet = book.Sheets[book.SheetNames[0]!]!;
+    const rows = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1, raw: false, defval: "" });
+    expect(rows).toEqual([
+      ["Name", "Price"],
+      ["Traders, LLC", "42.50"],
+    ]);
+  });
+});
+
 describe("tenant isolation and permissions", () => {
   test("another business cannot read, edit or duplicate a customer", async () => {
     const { db } = await freshDatabase();
@@ -440,6 +491,24 @@ describe("tenant isolation and permissions", () => {
     await expect(setCustomerArchived(db, second.ctx, customer.id, true)).rejects.toBeInstanceOf(NotFoundError);
     expect(await findCustomerDuplicates(db, second.ctx, { phone: "+971500000777" })).toEqual([]);
     expect((await listCustomers(db, second.ctx, params({ archived: "all" }))).total).toBe(0);
+  });
+
+  test("another business cannot undo an import or see its rows", async () => {
+    const { db } = await freshDatabase();
+    const first = await ownerWithBusiness(db, "Import one");
+    const second = await ownerWithBusiness(db, "Import two");
+    const sheet = await parseSpreadsheet("rows.csv", new TextEncoder().encode("Name\nFirst import row"));
+    const result = await commitImport(db, first.ctx, {
+      entity: "customers",
+      fileName: "rows.csv",
+      sheet,
+      mapping: { name: "Name" },
+    });
+
+    expect((await listCustomers(db, second.ctx, params({ archived: "all" }))).total).toBe(0);
+    await expect(undoImport(db, second.ctx, result.importId)).rejects.toBeInstanceOf(NotFoundError);
+    // The refused undo left the first business's row alone.
+    expect((await listCustomers(db, first.ctx, params())).total).toBe(1);
   });
 
   test("role matrix covers the new permissions", async () => {

@@ -1,0 +1,30 @@
+{
+  "runs": 24,
+  "findings": [],
+  "keyboard": [
+    {
+      "screen": "customers",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "products",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "suppliers",
+      "steps": 27,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "import",
+      "steps": 19,
+      "missingIndicator": [],
+      "offscreen": []
+    }
+  ]
+}

@@ -292,6 +292,10 @@ export async function getOnboardingState(db: Db, userId: string): Promise<Onboar
 /**
  * Create the draft business, or update the draft the user already has. No
  * categories or sample rows are written here; those belong to completion.
+ *
+ * Concurrency: the draft is one row and this is a whole-row update, so two tabs
+ * or devices editing the same draft are last-write-wins. There is no version
+ * column and no conflict message; the later save replaces the earlier one.
  */
 export async function saveOnboardingDraft(
   db: Db,

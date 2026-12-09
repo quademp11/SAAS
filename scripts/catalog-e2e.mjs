@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
+import AxeBuilder from "@axe-core/playwright";
 import { loadLocalEnv } from "./lib/local-env.mjs";
 
 await loadLocalEnv();
@@ -273,6 +274,7 @@ await step("isolation", "a second business sees none of the first business's row
 
 await mkdir(shotsRoot, { recursive: true });
 const state = await context.storageState();
+const a11yFindings = [];
 for (const screen of SCREENS) {
   await mkdir(path.join(shotsRoot, screen.id), { recursive: true });
   for (const theme of THEMES) {
@@ -290,6 +292,24 @@ for (const screen of SCREENS) {
       await shotPage.getByRole("heading", { name: screen.heading }).waitFor({ timeout: 25000 });
       await shotPage.evaluate(() => document.fonts.ready);
       await shotPage.waitForTimeout(250);
+
+      // The shared a11y script runs signed out, so these four screens were only
+      // ever audited as the login redirect. Audit them here, with a session.
+      const axe = await new AxeBuilder({ page: shotPage })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      for (const violation of axe.violations) {
+        a11yFindings.push({
+          screen: screen.id,
+          theme,
+          width: size.width,
+          id: violation.id,
+          impact: violation.impact,
+          nodes: violation.nodes.length,
+          targets: violation.nodes.slice(0, 3).map((node) => node.target.join(" ")),
+        });
+      }
+
       await shotPage.screenshot({
         path: path.join(shotsRoot, screen.id, `${theme}-${size.width}.png`),
         fullPage: true,
@@ -299,6 +319,75 @@ for (const screen of SCREENS) {
     }
   }
 }
+
+/* ------------------------------------------------ signed-in keyboard pass */
+
+const keyboard = [];
+for (const screen of SCREENS) {
+  const kbContext = await browser.newContext({
+    storageState: state,
+    viewport: { width: 1440, height: 960 },
+    colorScheme: "light",
+  });
+  const kbPage = await kbContext.newPage();
+  kbPage.setDefaultTimeout(25000);
+  await kbPage.goto(`${base}${screen.path}`, { waitUntil: "domcontentloaded" });
+  await kbPage.getByRole("heading", { name: screen.heading }).waitFor({ timeout: 25000 });
+
+  const sequence = [];
+  for (let index = 0; index < 40; index += 1) {
+    await kbPage.keyboard.press("Tab");
+    const info = await kbPage.evaluate(() => {
+      const el = document.activeElement;
+      if (!el || el === document.body) return { tag: "body", name: "" };
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const text = (el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 60);
+      return {
+        tag: el.tagName.toLowerCase(),
+        name:
+          el.getAttribute("aria-label") ||
+          text ||
+          el.getAttribute("placeholder") ||
+          el.getAttribute("href") ||
+          "(no name)",
+        indicator:
+          (style.outlineStyle !== "none" && parseFloat(style.outlineWidth) > 0) ||
+          style.boxShadow !== "none",
+        inViewport: rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight,
+      };
+    });
+    if (info.tag === "body") break;
+    sequence.push(info);
+  }
+
+  keyboard.push({
+    screen: screen.id,
+    steps: sequence.length,
+    missingIndicator: sequence.filter((item) => !item.indicator).map((item) => `${item.tag} · ${item.name}`),
+    offscreen: sequence.filter((item) => !item.inViewport).map((item) => `${item.tag} · ${item.name}`),
+  });
+  await kbContext.close();
+}
+
+await step("a11y", "the four new screens pass axe and keyboard checks while signed in", async () => {
+  await mkdir(path.join(process.cwd(), "docs", "a11y"), { recursive: true });
+  await writeFile(
+    path.join(process.cwd(), "docs", "a11y", "catalog.json"),
+    `${JSON.stringify(
+      { runs: SCREENS.length * THEMES.length * WIDTHS.length, findings: a11yFindings, keyboard },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+  assert.equal(a11yFindings.length, 0, `axe findings: ${JSON.stringify(a11yFindings.slice(0, 3))}`);
+  const keyboardProblems = keyboard.flatMap((screen) => [
+    ...screen.missingIndicator.map((item) => `${screen.screen}: no visible ring on ${item}`),
+    ...screen.offscreen.map((item) => `${screen.screen}: focus off-screen on ${item}`),
+  ]);
+  assert.equal(keyboardProblems.length, 0, keyboardProblems.slice(0, 5).join("; "));
+});
 
 await context.close();
 await browser.close();
