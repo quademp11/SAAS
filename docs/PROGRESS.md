@@ -749,6 +749,9 @@ The catalogue click-through passed 6/6; the two `.first()` locators fixed the
 strict-mode matches on the duplicate "New customer"/"New product" buttons and
 the two "rows ready" labels.
 
+Run **39** on `6841617` is **green**, both jobs. The catalogue click-through
+passed 7/7, including the new signed-in axe and keyboard step.
+
 ### The wizard autosave bug, and two tabs
 
 The draft used to save only on Back/Continue, so a trade chosen on step 3 was
