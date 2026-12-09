@@ -739,3 +739,102 @@ passes on this laptop and in CI without a flag.
   are downloaded from the artifact and reviewed.
 - **Invoices are untouched**: archiving a customer keeps history readable, but no
   invoice screen was pointed at the new fields (1c).
+
+## 1b-ii close-out: CI, grading, slow tests (2026-12-09)
+
+### CI
+
+Runs **37** (push) and **38** (workflow_dispatch) on `f2840b1` are both **green**.
+The catalogue click-through passed 6/6; the two `.first()` locators fixed the
+strict-mode matches on the duplicate "New customer"/"New product" buttons and
+the two "rows ready" labels.
+
+### The wizard autosave bug, and two tabs
+
+The draft used to save only on Back/Continue, so a trade chosen on step 3 was
+lost when the browser closed. `aa37771` and `b4433c1` made every change autosave
+(debounced, serialised), made the first render after loading the saved baseline,
+and made a navigation save mark its snapshot saved so a pending timer cannot
+write the old step back.
+
+**Two tabs or devices: last write wins.** The draft is one row and the save is a
+whole-row update; there is no version column, no merge and no conflict message.
+The later save replaces the earlier one. This is documented in a comment on
+`saveOnboardingDraft` in `src/server/onboarding.ts`; a version check is not
+built.
+
+### Screenshot review
+
+Reviewed from the CI artifact in 390/820/1440 px and both themes: customers
+(390, 1440, 820 dark), suppliers (390), products (1440, 390 dark), import (1440,
+390, 390 dark). Two problems were fixed: the credit-limit column squeezed the
+customer table on phones (now hidden below `md`), and every list shared one
+empty-state icon (now Users, Package and Building2 per kind).
+
+### Grading, item by item
+
+| Spec item | Status | Proof |
+| --- | --- | --- |
+| Customer fields and custom-field type validation | Done | `tests/catalog.test.ts` "types are validated on write and unknown keys refused"; "validation rejects bad email, negative credit and unknown custom fields" |
+| Duplicate detection by phone and email | Done | "duplicates by phone or email are reported, not silently merged" |
+| Archive, never delete | Done | "create, edit, archive and restore keep financial history" (row still readable after archive) |
+| Products, categories, units and tags, inline create | Done | "money is minor units, SKUs are unique and archive hides the row"; "tag normalisation de-duplicates case-insensitively"; e2e "an owner creates a category inline and a product with a price" |
+| Suppliers | Done | "suppliers list, edit and archive" |
+| CSV/Excel import: mapping preview, per-row errors, dry run, one-transaction commit, undo | Done | "CSV quoting and header mapping"; "dry run reports per-row errors and commit refuses them"; "an .xlsx workbook is parsed and imported like a CSV"; "5,000 rows commit in one go and undo archives only that import" |
+| 5,000-row import test | Done | same test: 5,000 rows in one transaction, undo archives exactly those rows |
+| Global search | Done | "search finds rows and pages, and never crosses tenants" |
+| Server pagination, sorting, filters, saved views, bulk actions | Done | "list paginates, sorts and searches on the server"; "saved views are private to the member who saved them"; "bulk archive touches only the named rows" |
+| CSV and Excel export respecting permissions | Done | "export rows are tenant-scoped and CSV escapes commas"; "an Excel export opens with the same headers and values"; role matrix in `tests/permissions.test.ts` |
+| Cross-tenant tests for search, import and export | Done | search and export tests above, plus "another business cannot undo an import or see its rows" |
+| Policy-table permission test for every new endpoint | Done | `tests/permissions.test.ts` "every exported route handler has an entry in ENDPOINT_POLICIES" and its reverse |
+| Audit before/after | Done | the customer audit test asserts the update row contains the old and new name; product and supplier updates write `before` and `after` |
+| Translation keys | Done | every new heading, column, action, import step and palette string reads `t()`; keys live in `src/lib/i18n.ts` |
+| A11y and keyboard checks | Done | new step in `scripts/catalog-e2e.mjs`: 24 axe runs (4 screens × 2 themes × 3 widths) with **0 findings**, and a keyboard pass with **0 missing rings, 0 off-screen stops**; report in `docs/a11y/catalog.json` |
+
+The shared `a11y.mjs` and `keyboard.mjs` scripts list these four routes but run
+signed out, so they only ever audited the login redirect. The new step runs
+inside the signed-in catalogue session, which is why it was added.
+
+### Checks actually run for this close-out
+
+- `bun run typecheck` — pass.
+- `bun test tests/catalog.test.ts` — **21 pass, 0 fail** (18 before; the new
+  Excel import, Excel export and cross-tenant import tests are the other 3).
+- `bun test` (whole suite) — **161 pass, 2 skip, 0 fail**, 163 tests across 14
+  files, 522 s on this laptop.
+- `bun run build` with the CI brand values — pass.
+- `bun run test:catalog` against that production build and a throwaway database
+  — **7/7 steps**, 24 screenshots, axe 0 findings, keyboard clean.
+
+### Ten slowest tests (this machine, `bun test`)
+
+| Test | File | Time |
+| --- | --- | --- |
+| a reversing entry nets the account back to zero | journal | 7.78 s |
+| 5,000 rows commit in one go and undo archives only that import | catalog | 7.67 s |
+| suppliers list, edit and archive | catalog | 7.30 s |
+| revokes one session, then every other session, keeping the caller signed in | auth | 7.08 s |
+| sample rows take the shape of the industry | onboarding | 7.02 s |
+| five wrong passwords lock the account, and a correct password is refused too | auth | 6.86 s |
+| an unbalanced entry never reaches the database | journal | 6.78 s |
+| a successful sign-in clears the counter | auth | 6.70 s |
+| lists both devices and flags the caller's own session | auth | 6.61 s |
+| a recovery code signs in exactly once | auth | 6.57 s |
+
+Every one is a fresh PGlite database plus the full migration; the work is the
+migration, not the assertion. All are under 8 s against the 30 s per-file
+default, so none needs a longer timeout.
+
+### Not verified
+
+- **The new a11y/keyboard step has not run in CI yet.** It passed locally on
+  Windows Chromium against a production build; the first CI run is this push.
+- **The Excel export was read back with the same library that wrote it**, not
+  opened in Excel or LibreOffice.
+- **Import undo is a soft archive**, not a delete, by design; a row that was
+  edited after import is archived with the rest.
+- **Two tabs editing one wizard draft are last-write-wins**, with no version
+  check and no warning.
+- **The local browser run used the embedded development cluster** and a
+  throwaway `saas_e2e` database, not a hosted Postgres.
+- **Invoices are still untouched** (1c).
