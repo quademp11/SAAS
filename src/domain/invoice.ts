@@ -266,37 +266,3 @@ export function formatDocumentNumber(
     .replace(/\{SEQ\}/g, String(sequence));
 }
 
-/* --------------------------------------------------------- Saudi QR payload */
-
-/**
- * ZATCA Phase 1 QR: base64 of Tag-Length-Value fields, tags 1–5. It is a
- * placeholder for a real tax invoice; see docs/saas-plan.md §7.7.
- */
-export function saudiQrPayload(input: {
-  sellerName: string;
-  vatNumber: string;
-  timestamp: string;
-  totalWithVat: string;
-  vatTotal: string;
-}): string {
-  const fields = [input.sellerName, input.vatNumber, input.timestamp, input.totalWithVat, input.vatTotal];
-  const bytes: number[] = [];
-  fields.forEach((value, index) => {
-    const encoded = new TextEncoder().encode(value);
-    if (encoded.length > 255) throw new InvoiceMathError("A QR field is longer than 255 bytes");
-    bytes.push(index + 1, encoded.length, ...encoded);
-  });
-  // base64 without Buffer: the domain runs in the browser for the preview too.
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let out = "";
-  for (let index = 0; index < bytes.length; index += 3) {
-    const a = bytes[index]!;
-    const b = bytes[index + 1];
-    const c = bytes[index + 2];
-    out += alphabet[a >> 2];
-    out += alphabet[((a & 3) << 4) | ((b ?? 0) >> 4)];
-    out += b === undefined ? "=" : alphabet[((b & 15) << 2) | ((c ?? 0) >> 6)];
-    out += c === undefined ? "=" : alphabet[c & 63];
-  }
-  return out;
-}

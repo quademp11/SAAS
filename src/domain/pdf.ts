@@ -12,8 +12,6 @@
  */
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import QRCode from "qrcode";
-import { saudiQrPayload } from "./invoice";
 
 export type PdfLine = {
   description: string;
@@ -94,18 +92,6 @@ function labeledDate(value: string): string {
   const parsed = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
-}
-
-async function qrPng(input: PdfDocumentInput): Promise<Uint8Array | null> {
-  if (input.country !== "SA" || !input.seller.taxNumber) return null;
-  const payload = saudiQrPayload({
-    sellerName: input.seller.name,
-    vatNumber: input.seller.taxNumber,
-    timestamp: `${input.issueDate}T00:00:00Z`,
-    totalWithVat: input.totalMinor,
-    vatTotal: input.taxMinor,
-  });
-  return QRCode.toBuffer(payload, { type: "png", margin: 0, width: 220 });
 }
 
 /** The common document data as drawn blocks. */
@@ -261,13 +247,6 @@ async function drawA4(page: PDFPage, input: PdfDocumentInput, bold: PDFFont, reg
     y -= strong ? 18 : 14;
   }
 
-  // QR (Saudi only) under the buyer block
-  const png = await qrPng(input);
-  if (png) {
-    const image = await page.doc.embedPng(png);
-    page.drawImage(image, { x: MARGIN, y: Math.max(MARGIN + 96, y - 4), width: 84, height: 84 });
-  }
-
   // Notes and footer
   let footY = MARGIN + 84;
   if (input.notes) {
@@ -290,6 +269,18 @@ async function drawA4(page: PDFPage, input: PdfDocumentInput, bold: PDFFont, reg
       page.drawText(row, { x: MARGIN, y: footY, size: 8, font: regular, color: muted });
       footY -= 10;
     }
+  }
+
+  // No QR until a real ZATCA e-invoice (with its cryptographic stamp) exists.
+  // A QR that looks official but is not would be worse than none.
+  if (input.country === "SA") {
+    page.drawText("Not an e-invoice: ZATCA integration is not enabled for this account.", {
+      x: MARGIN,
+      y: MARGIN + 40,
+      size: 7,
+      font: regular,
+      color: muted,
+    });
   }
 
   page.drawLine({ start: { x: MARGIN, y: MARGIN + 26 }, end: { x: width - MARGIN, y: MARGIN + 26 }, thickness: 0.5, color: line });
@@ -352,13 +343,6 @@ async function drawReceipt(page: PDFPage, input: PdfDocumentInput, bold: PDFFont
     page.drawText(label, { x: 16, y, size: strong ? 10 : 8, font, color: strong ? ink : muted });
     page.drawText(value, { x: width - 16 - font.widthOfTextAtSize(value, strong ? 10 : 8), y, size: strong ? 10 : 8, font, color: ink });
     y -= strong ? 16 : 12;
-  }
-
-  const png = await qrPng(input);
-  if (png) {
-    const image = await page.doc.embedPng(png);
-    page.drawImage(image, { x: centre - 32, y: Math.max(54, y - 70), width: 64, height: 64 });
-    y -= 76;
   }
 
   if (input.notes) {

@@ -22,8 +22,9 @@ export async function GET(request: Request, { params }: Params) {
       response.headers.set("retry-after", String(limited.retryAfterSeconds));
       return response;
     }
-    const bytes = await publicInvoicePdf(database(), token, paperFrom(request));
-    return pdfResponse(bytes, `invoice-${token.slice(0, 8)}.pdf`);
+    const paper = paperFrom(request);
+    const bytes = await publicInvoicePdf(database(), token, paper);
+    return pdfResponse(bytes, paper === "receipt" ? "receipt.pdf" : "invoice.pdf");
   } catch (error) {
     return errorResponse(error);
   }
