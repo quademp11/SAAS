@@ -15,7 +15,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { appendFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -85,6 +85,17 @@ async function testFiles() {
   return names.map((name) => path.join("tests", name));
 }
 
+/**
+ * Bun 1.4.x crashes on Windows with `panic(main thread): Segmentation fault`,
+ * usually after every test in the file passed. A crash is not a test failure,
+ * so one retry in a fresh process is allowed — but every retry is counted and
+ * printed as a warning, in the log and in the CI summary, so flakiness stays
+ * visible. A normal test failure is never retried.
+ */
+function isCrash({ code, signal }) {
+  return signal !== null || code === 139 || code === 134 || code === 3;
+}
+
 /** Run every file in its own process and fail loudly on a crash. */
 async function runAll(databaseUrl) {
   const files = await testFiles();
@@ -94,15 +105,26 @@ async function runAll(databaseUrl) {
   }
 
   let passed = 0;
+  const retried = [];
   for (const file of files) {
     console.log(`\ntest:pg — ${file}`);
-    const { code, signal, timedOut } = await runFile(databaseUrl, file);
+    let result = await runFile(databaseUrl, file);
+    if (!result.timedOut && isCrash(result)) {
+      console.warn(
+        `\ntest:pg — WARNING: the test process for ${file} crashed (exit ${result.code}, signal ${result.signal ?? "none"}).` +
+          " This is a Bun runtime fault, not a test failure. Retrying the file once in a new process.",
+      );
+      retried.push(file);
+      result = await runFile(databaseUrl, file);
+    }
+
+    const { code, signal, timedOut } = result;
     if (timedOut) {
       console.error(`\ntest:pg — ${file} timed out; this is a failure, not a slow pass.`);
       return 1;
     }
-    if (signal || code === 139 || code === 134) {
-      console.error(`\ntest:pg — the test process for ${file} CRASHED (signal ${signal ?? "unknown"}).`);
+    if (isCrash(result)) {
+      console.error(`\ntest:pg — the test process for ${file} CRASHED twice (exit ${code}, signal ${signal ?? "none"}).`);
       console.error("test:pg — this is a crash, not a test failure: the suite cannot be trusted.");
       return 1;
     }
@@ -112,7 +134,22 @@ async function runAll(databaseUrl) {
     }
     passed += 1;
   }
-  console.log(`\ntest:pg — ${passed}/${files.length} files passed, one process each.`);
+
+  if (retried.length > 0) {
+    const message =
+      `test:pg — WARNING: ${retried.length} file(s) crashed once inside Bun and passed on retry: ${retried.join(", ")}. ` +
+      "A green run with retries means the runtime is flaky, not that the code is.";
+    console.warn(`\n${message}`);
+    const summary = process.env.GITHUB_STEP_SUMMARY;
+    if (summary) {
+      await appendFile(
+        summary,
+        `\n### Bun crash retries (flakiness warning)\n\n${retried.map((file) => `- ${file}`).join("\n")}\n\n${message}\n`,
+      ).catch(() => {});
+    }
+  }
+
+  console.log(`\ntest:pg — ${passed}/${files.length} files passed, one process each${retried.length ? `; ${retried.length} needed one retry after a Bun crash` : ""}.`);
   return 0;
 }
 

@@ -28,9 +28,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # Pinned, not `latest`: a changing runtime makes a green run impossible
+      # to reproduce. 1.4.5 is the newest release; the Windows segfault seen on
+      # 1.4.2 was fixed partly in 1.4.3/1.4.4.
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       # The admin app compiles shared modules from src/, and Node resolves their
       # imports (pg, next) from the repository root, so both trees are installed.
       - name: Install shared dependencies
@@ -70,7 +73,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
