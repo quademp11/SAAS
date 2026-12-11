@@ -81,10 +81,13 @@ jobs:
       - name: Tests on PGlite
         run: bun test
 
+      # One `bun test` process per file: a single process running every file
+      # used to hang or segment-fault part way through, and the file that died
+      # was invisible. The runner stops on any non-zero exit, including a crash.
       - name: Tests on real Postgres
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/saas_test
-        run: bun test
+        run: bun run test:pg
 
       - name: Apply migrations to the e2e database
         env:
@@ -101,6 +104,15 @@ jobs:
         env:
           DATABASE_URL: postgres://app_user:ci-app-user-password-0123456789@127.0.0.1:5432/saas_test
         run: bun scripts/db-role-guard.mjs
+
+      # `next dev` compiles the instrumentation hook for the edge runtime, and
+      # one database import there made every dev route answer 500. Run this
+      # before the build: the dev server writes `.next`, and the production
+      # server below must start from the build output.
+      - name: Dev server smoke test
+        env:
+          DATABASE_URL: postgres://app_user:ci-app-user-password-0123456789@127.0.0.1:5432/saas_test
+        run: bun run test:dev
 
       - name: Build (brand guard + production env gate + next build)
         run: bun run build

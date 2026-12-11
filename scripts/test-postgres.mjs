@@ -15,7 +15,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -32,14 +32,88 @@ function freePort() {
   });
 }
 
-function runTests(databaseUrl, args) {
+/**
+ * One `bun test` process per test file.
+ *
+ * A single process running every file on real Postgres used to hang or die
+ * with a segmentation fault part way through: each file opens pools it never
+ * closes, and the process holds several database copies at once. One process
+ * per file leaves each file a clean connection budget and a fresh template,
+ * and makes the file that dies obvious in the log.
+ */
+/** A file that runs longer than this is stopped and reported as a failure. */
+const FILE_TIMEOUT_MS = Number(process.env.TEST_FILE_TIMEOUT_MS ?? 10 * 60 * 1000);
+
+/** The test process in flight, so a signal to this runner can stop it too. */
+let running = null;
+
+function runFile(databaseUrl, file) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["test", ...args], {
+    const child = spawn(process.execPath, ["test", file], {
       stdio: "inherit",
       env: { ...process.env, TEST_DATABASE_URL: databaseUrl },
     });
-    child.on("exit", (code, signal) => resolve(code ?? (signal ? 1 : 0)));
+    running = child;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      console.error(
+        `\ntest:pg — ${file} did not finish within ${Math.round(FILE_TIMEOUT_MS / 60_000)} minutes; stopping it.`,
+      );
+      child.kill("SIGKILL");
+    }, FILE_TIMEOUT_MS);
+    child.on("exit", (code, signal) => {
+      clearTimeout(timer);
+      if (running === child) running = null;
+      resolve({ code: code ?? (signal ? 1 : 0), signal, timedOut });
+    });
   });
+}
+
+/** Stop the file in flight before the cluster goes away under it. */
+function stopRunningChild() {
+  if (running) {
+    running.kill("SIGKILL");
+    running = null;
+  }
+}
+
+/** Test files in a stable order. */
+async function testFiles() {
+  const dir = path.join(process.cwd(), "tests");
+  const names = (await readdir(dir)).filter((name) => name.endsWith(".test.ts")).sort();
+  return names.map((name) => path.join("tests", name));
+}
+
+/** Run every file in its own process and fail loudly on a crash. */
+async function runAll(databaseUrl) {
+  const files = await testFiles();
+  if (files.length === 0) {
+    console.error("test:pg — no test files found in tests/");
+    return 1;
+  }
+
+  let passed = 0;
+  for (const file of files) {
+    console.log(`\ntest:pg — ${file}`);
+    const { code, signal, timedOut } = await runFile(databaseUrl, file);
+    if (timedOut) {
+      console.error(`\ntest:pg — ${file} timed out; this is a failure, not a slow pass.`);
+      return 1;
+    }
+    if (signal || code === 139 || code === 134) {
+      console.error(`\ntest:pg — the test process for ${file} CRASHED (signal ${signal ?? "unknown"}).`);
+      console.error("test:pg — this is a crash, not a test failure: the suite cannot be trusted.");
+      return 1;
+    }
+    if (code !== 0) {
+      console.error(`\ntest:pg — ${file} failed (exit ${code}); stopping here.`);
+      return code;
+    }
+    passed += 1;
+  }
+  console.log(`\ntest:pg — ${passed}/${files.length} files passed, one process each.`);
+  return 0;
 }
 
 const args = process.argv.slice(2);
@@ -47,7 +121,12 @@ const supplied = process.env.TEST_DATABASE_URL?.trim();
 
 if (supplied) {
   console.log(`test:pg — using TEST_DATABASE_URL (must be a throwaway cluster)`);
-  process.exit(await runTests(supplied, args));
+  // With explicit files or flags, run them in one process as asked.
+  if (args.length > 0) {
+    const { code } = await runFile(supplied, args);
+    process.exit(code);
+  }
+  process.exit(await runAll(supplied));
 }
 
 const { default: EmbeddedPostgres } = await import("embedded-postgres");
@@ -79,6 +158,10 @@ async function stop() {
 }
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, async () => {
+    // The child test process must die too: an orphan keeps its connections to
+    // the cluster open, and the next run then fails against a server that is
+    // still shutting down.
+    stopRunningChild();
     await stop();
     process.exit(1);
   });
@@ -99,7 +182,12 @@ try {
   }
 
   console.log(`test:pg — PostgreSQL 17 on 127.0.0.1:${port}; it is deleted when the suite ends`);
-  code = await runTests(`postgres://postgres:${password}@127.0.0.1:${port}/saas_test`, args);
+  const url = `postgres://postgres:${password}@127.0.0.1:${port}/saas_test`;
+  if (args.length > 0) {
+    code = (await runFile(url, args)).code;
+  } else {
+    code = await runAll(url);
+  }
 } catch (error) {
   console.error(`test:pg failed to start the throwaway cluster: ${error.message}`);
   code = 1;
