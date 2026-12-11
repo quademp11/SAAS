@@ -49,6 +49,11 @@ before the wait. `lockInvoices` now locks the rows first and reads the
 allocated sums in a second statement, so the second tab sees the first tab's
 money.
 
+CI run 43 then passed typecheck, PGlite, real PostgreSQL and the build, and
+stopped at the click-through step: `scripts/e2e.mjs` signs nobody in and needs
+the sample data in a database, which a fresh CI database has not got. That step
+has never passed in CI and is a separate piece of work.
+
 ### Not verified, or not built
 
 - **The full real-Postgres suite did not finish here.** `bun run test:pg` crashed
