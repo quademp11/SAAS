@@ -1,5 +1,112 @@
 # Progress
 
+## Phase 1c-i: invoices, payments and credit notes — 11 December 2026
+
+**Status:** the sales core works end to end: draft → finalize with a gapless
+number and a balanced journal entry → payment (part, full, advance) → credit
+note → PDF and public link. The click-through in `scripts/sales-e2e.mjs` passes
+against a real server and PostgreSQL, and the screenshots in
+`docs/sales-screens/` were reviewed at 390, 820 and 1440 px in both themes.
+
+### What exists
+
+- **Schema** (`db/migrations/0011_invoices.sql`): payment methods per business,
+invoice and line snapshots, payments, allocations, credit notes, RLS on every
+new table, and database triggers that refuse an edit or delete of a finalized
+invoice and of its lines. Status is derived, never stored.
+- **Money** (`src/domain/invoice.ts`): tax-inclusive and tax-exclusive prices,
+several rates, 0/2/3-decimal currencies, line and document discounts allocated
+by largest remainder, and one invariant — `net + tax = total` to the minor unit.
+- **Services**: `invoices.ts` (draft, edit, finalize, public link, email),
+`payments.ts` (allocation, overpayment refused under a row lock, reversal),
+`credit-notes.ts` (own sequence, cap, the part above the balance becomes a
+customer credit), `reconciliation.ts` (four checks that throw).
+- **API**: 20 routes, each with an entry in `ENDPOINT_POLICIES`; the permission
+matrix test covers them. New permissions: `invoices.write`, `payments.write`,
+`credit_notes.write`, `invoices.share`.
+- **PDF** (`src/domain/pdf.ts`): A4 tax invoice and 80 mm receipt, plus credit
+notes; accent colour, footer and logo mark from the business settings. A ZATCA
+Phase 1 QR is drawn only for Saudi documents with a VAT number.
+- **Screens**: `/sales`, `/sales/new` (search or scan, quick-add customer,
+payment sheet), `/sales/[id]` (finalize, pay, credit note, share, email, PDF,
+receipt), `/settings/invoices` (number formats, terms, footer, colour, posting
+accounts), and the signed-out `/i/[token]` page.
+
+### Verified
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass |
+| `bun test` | 186 tests, 184 pass, 2 skip, 0 fail (about 156 s) |
+| `bun run test:pg tests/invoices.test.ts tests/permissions.test.ts` | 34 pass on real PostgreSQL 17 |
+| `bun run build` | pass |
+| `bun run test:sales` | 8/8 steps pass, axe finds nothing on the three screens |
+
+### Not verified, or not built
+
+- **The full real-Postgres suite did not finish here.** `bun run test:pg` crashed
+  with a Bun segmentation fault after five auth tests; the same harness then ran
+  the invoice and permission files cleanly. CI is the first full proof.
+- **Email is queued, not delivered.** The invoice email goes to the outbox; no
+  real provider exists yet.
+- **The QR is a Phase 1 placeholder.** It is not a ZATCA-cleared e-invoice and
+  the product does not claim compliance (see `docs/saas-plan.md` §7.7).
+- **No customer ledger, expenses or reports** — that is 1c-ii and has not
+  started.
+- The screenshots show the fixed mobile bar over page content in a full-page
+  capture; that is the capture, not the layout.
+
+## Test speed and CI triggers — 10 December 2026
+
+**Status:** plain `bun test` went from **522 s to 88 s** with the same 163 tests
+(161 pass, 2 skip). Typecheck passes. The real-Postgres path is rebuilt the same
+way.
+
+### What changed
+
+The migration used to be replayed for every `freshDatabase()` call — 82 times in
+a full run, about 6 s each on this machine. Now it runs once per test process
+into a template, and each test gets a copy:
+
+| Backend | Template | Copy per test |
+| --- | --- | --- |
+| PGlite (default) | one migrated instance, `dumpDataDir()` once | `new PGlite({ loadDataDir })` — about 0.5 s |
+| Real Postgres | database `saas_tmpl_<pid>_<rand>`, migrated once | `create database … template …` — about 0.1 s |
+
+Every test still starts from the same empty migrated schema, as `app_user`, with
+RLS forced. `assertAppRole` still runs on every database handed out, so the
+isolation checks are unchanged. Old copies are released: three PGlite copies stay
+open, and a Postgres copy is dropped once it is three generations old. Without
+that, the first attempt ran the process out of memory (each loaded copy holds the
+whole data directory).
+
+### Times, measured on this machine
+
+| Run | Before | After |
+| --- | --- | --- |
+| Full `bun test` (163 tests) | 522 s | **88.3 s** |
+| `tests/settings.test.ts` (19 tests) | about 110 s | **21.6 s** |
+| `tests/journal.test.ts` (8 tests) | about 45 s | **9.2 s** |
+
+The ten slowest tests are no longer migration-bound; the slowest is the 5,000-row
+import at about 2.1 s.
+
+### CI
+
+`.github/workflows/ci.yml` now triggers on `push`, `pull_request`,
+`workflow_dispatch` **and** a nightly `schedule` (03:00 UTC) on `main`, so a
+merge that starts no run is still tested within a day. The `push` trigger has no
+branch filter: a push to any branch runs the workflow.
+
+### Not verified
+
+- **The nightly schedule has not fired.** It can only be observed after a night.
+- **The real-Postgres template path has not completed here yet**; CI is the
+  first real proof. `bun run test:pg` was started and its result is recorded
+  below when it finishes.
+- The 522 s baseline was measured on `6aaa6ae` with the same tests; the 88 s run
+  is on the new harness. No test changed.
+
 ## Local Postgres and the real path — 3 December 2026
 
 **Status:** the app now runs locally on real PostgreSQL 17 with one command, the

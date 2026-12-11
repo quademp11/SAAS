@@ -5,10 +5,16 @@
  *
  * - PGlite (default): the Postgres kernel compiled to WASM, so the suite runs
  *   on a machine with nothing installed. Still `app_user`, still forced RLS.
- * - Real Postgres (when TEST_DATABASE_URL is set, as in CI): a throwaway schema
- *   per test process, `app_user` given LOGIN, RLS forced. This is the only way
+ * - Real Postgres (when TEST_DATABASE_URL is set, as in CI): a throwaway
+ *   database per test, `app_user` given LOGIN, RLS forced. This is the only way
  *   to exercise the `pg` driver, real concurrency, `inet` parsing and
  *   server-side timezone behaviour.
+ *
+ * Speed: the migration is applied ONCE per test process, to a template. Each
+ * `freshDatabase()` then clones the template instead of replaying the SQL —
+ * `dumpDataDir`/`loadDataDir` for PGlite, `CREATE DATABASE … TEMPLATE` for real
+ * Postgres. Every test still starts from the same empty migrated state, so the
+ * isolation that makes these tests worth anything is unchanged.
  *
  * Every database this file hands out is first checked by `assertAppRole`: the
  * connection must be `app_user`, must not be a superuser or BYPASSRLS, and
@@ -179,9 +185,37 @@ export function pgliteDb(pg: PGlite): Db {
   };
 }
 
+/**
+ * The migrated template, built once per test process. `dumpDataDir` must run
+ * before the instance is closed (PGlite refuses to dump a closed database), so
+ * the template stays open for the life of the process and every test loads a
+ * copy of the tarball instead.
+ */
+let pgliteTemplate: Promise<Blob> | null = null;
+
+function pgliteTemplateData(): Promise<Blob> {
+  pgliteTemplate ??= (async () => {
+    const pg = new PGlite();
+    await pg.exec(await migrationSql());
+    return pg.dumpDataDir("none");
+  })();
+  return pgliteTemplate;
+}
+
+/**
+ * Loaded copies, oldest first. Each holds the whole data directory in memory,
+ * so old ones are closed rather than left for the garbage collector: a full
+ * suite otherwise runs the process out of memory. Tests hold at most two.
+ */
+const pgliteLive: PGlite[] = [];
+
 async function freshPgliteDatabase(): Promise<TestDatabase> {
-  const pg = new PGlite();
-  await pg.exec(await migrationSql());
+  // A copy of the migrated template, not a re-run of the migration.
+  const pg = new PGlite({ loadDataDir: await pgliteTemplateData() });
+  pgliteLive.push(pg);
+  while (pgliteLive.length > 3) {
+    await pgliteLive.shift()!.close();
+  }
   // Everything after this point runs as the app role, not the owner.
   await pg.exec("set role app_user");
 
@@ -212,56 +246,104 @@ async function freshPgliteDatabase(): Promise<TestDatabase> {
  * app. Use `bun run test:pg` (a throwaway cluster) or a dedicated test server.
  */
 const ADMIN_URL = process.env.TEST_DATABASE_URL?.trim() ?? "";
-const SCHEMA = `test_${process.pid}_${randomBytes(4).toString("hex")}`;
+const PROCESS_ID = `${process.pid}_${randomBytes(3).toString("hex")}`;
+const TEMPLATE_DB = `saas_tmpl_${PROCESS_ID}`;
 const APP_PASSWORD = createHash("sha256").update(`app-user-password:${ADMIN_URL}`).digest("hex").slice(0, 32);
 
-async function freshPostgresDatabase(): Promise<TestDatabase> {
-  const sql = await migrationSql();
+// The suite opens one pool per test and does not close them per test, so
+// idle clients must go back quickly: CI's Postgres allows 100 connections
+// and the suite is already past that ("sorry, too many clients already" when
+// the concurrency test asked for its parallel connections).
+const idle = { idleTimeoutMillis: 100 };
 
-  // The suite opens one pool per test and does not close them per test, so
-  // idle clients must go back quickly: CI's Postgres allows 100 connections
-  // and the suite is already past that ("sorry, too many clients already" when
-  // the concurrency test asked for its parallel connections).
-  const idle = { idleTimeoutMillis: 100 };
-  const admin = new Pool({ connectionString: ADMIN_URL, max: 1, ...idle });
-  try {
-    const devDb = await admin.query(`select 1 from pg_database where datname = 'saas_dev'`);
-    const appDb = process.env.DATABASE_URL?.trim();
-    const sameAsApp = appDb
-      ? (() => {
-          try {
-            return new URL(appDb).pathname === new URL(ADMIN_URL).pathname;
-          } catch {
-            return false;
-          }
-        })()
-      : false;
-    if (devDb.rowCount || sameAsApp) {
-      throw new Error(
-        "Refusing to run real-Postgres tests on the development cluster: role passwords are " +
-          "cluster-wide, so this would change app_user's password under the running app. " +
-          "Run `bun run test:pg` (a throwaway cluster) or point TEST_DATABASE_URL at a " +
-          "dedicated test server.",
-      );
+/** A pool for the admin URL, optionally against another database. */
+function adminPool(database?: string, max = 1): Pool {
+  const url = new URL(ADMIN_URL);
+  return new Pool({
+    host: url.hostname,
+    port: Number(url.port || 5432),
+    database: database ?? decodeURIComponent(url.pathname.replace(/^\//, "")),
+    user: decodeURIComponent(url.username),
+    password: decodeURIComponent(url.password),
+    max,
+    ...idle,
+  });
+}
+
+/** Every database this process handed out, oldest first, so old ones can go. */
+const handedOut: { name: string; db: Db }[] = [];
+/** Monotonic: the list above shrinks, so it cannot name the databases. */
+let handedOutCount = 0;
+
+/**
+ * The migrated template database, built once per test process.
+ *
+ * A template database must have no other sessions when it is cloned, so the
+ * migration pool is fully closed before the first clone.
+ */
+let templateSetup: Promise<void> | null = null;
+
+function postgresTemplate(): Promise<void> {
+  templateSetup ??= (async () => {
+    const admin = adminPool();
+    try {
+      const devDb = await admin.query(`select 1 from pg_database where datname = 'saas_dev'`);
+      const appDb = process.env.DATABASE_URL?.trim();
+      const sameAsApp = appDb
+        ? (() => {
+            try {
+              return new URL(appDb).pathname === new URL(ADMIN_URL).pathname;
+            } catch {
+              return false;
+            }
+          })()
+        : false;
+      if (devDb.rowCount || sameAsApp) {
+        throw new Error(
+          "Refusing to run real-Postgres tests on the development cluster: role passwords are " +
+            "cluster-wide, so this would change app_user's password under the running app. " +
+            "Run `bun run test:pg` (a throwaway cluster) or point TEST_DATABASE_URL at a " +
+            "dedicated test server.",
+        );
+      }
+
+      // The migration creates the role too, but it must exist (and be able to
+      // log in) before the migration's grants can name it.
+      await admin.query(`
+        do $$
+        begin
+          if not exists (select 1 from pg_roles where rolname = 'app_user') then
+            create role app_user nologin noinherit nosuperuser nobypassrls;
+          end if;
+        end
+        $$;
+      `);
+      await admin.query(`alter role app_user with login password '${APP_PASSWORD}'`);
+      // `with (force)` also drops a template left behind by a killed run.
+      await admin.query(`drop database if exists ${TEMPLATE_DB} with (force)`);
+      await admin.query(`create database ${TEMPLATE_DB}`);
+    } finally {
+      await admin.end();
     }
 
-    // The migration creates the role too, but it must exist (and be able to log
-    // in) before the migration's grants can name it.
-    await admin.query(`
-      do $$
-      begin
-        if not exists (select 1 from pg_roles where rolname = 'app_user') then
-          create role app_user nologin noinherit nosuperuser nobypassrls;
-        end if;
-      end
-      $$;
-    `);
-    await admin.query(`alter role app_user with login password '${APP_PASSWORD}'`);
-    await admin.query(`drop schema if exists ${SCHEMA} cascade`);
-    await admin.query(`create schema ${SCHEMA}`);
-    await admin.query(`grant usage on schema ${SCHEMA} to app_user`);
-    await admin.query(`set search_path to ${SCHEMA}`);
-    await admin.query(sql);
+    const migrating = adminPool(TEMPLATE_DB);
+    try {
+      await migrating.query(await migrationSql());
+    } finally {
+      await migrating.end();
+    }
+  })();
+  return templateSetup;
+}
+
+async function freshPostgresDatabase(): Promise<TestDatabase> {
+  await postgresTemplate();
+
+  handedOutCount += 1;
+  const name = `saas_t_${PROCESS_ID}_${handedOutCount}`;
+  const admin = adminPool();
+  try {
+    await admin.query(`create database ${name} template ${TEMPLATE_DB}`);
   } finally {
     await admin.end();
   }
@@ -273,10 +355,9 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
   const db = pgDb({
     host: adminUrl.hostname,
     port: Number(adminUrl.port || 5432),
-    database: decodeURIComponent(adminUrl.pathname.replace(/^\//, "")),
+    database: name,
     user: "app_user",
     password: APP_PASSWORD,
-    options: `-c search_path=${SCHEMA}`,
     max: 10,
     ...idle,
   });
@@ -292,13 +373,27 @@ async function freshPostgresDatabase(): Promise<TestDatabase> {
   const platform = pgDb({
     host: ownerUrl.hostname,
     port: Number(ownerUrl.port || 5432),
-    database: decodeURIComponent(ownerUrl.pathname.replace(/^\//, "")),
+    database: name,
     user: decodeURIComponent(ownerUrl.username),
     password: decodeURIComponent(ownerUrl.password),
-    options: `-c search_path=${SCHEMA}`,
     max: 2,
     ...idle,
   });
+
+  handedOut.push({ name, db });
+  // Tests run one after another and hold at most a couple of databases at a
+  // time, so anything older than the last three is finished with. Closing the
+  // pool first lets the database be dropped.
+  while (handedOut.length > 3) {
+    const retired = handedOut.shift()!;
+    await retired.db.close();
+    const cleanup = adminPool();
+    try {
+      await cleanup.query(`drop database if exists ${retired.name} with (force)`);
+    } finally {
+      await cleanup.end();
+    }
+  }
 
   return {
     db,

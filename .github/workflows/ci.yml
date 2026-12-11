@@ -1,9 +1,14 @@
 name: CI
 
+# `push` and `pull_request` cover normal work. `workflow_dispatch` lets a run be
+# started by hand when a push creates none. The nightly run on `main` is the
+# safety net: a merge that never triggered a run still gets tested within a day.
 on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * *"
 
 # Fictional values on example.com: the production build gate requires all seven,
 # and must never fall back to a real domain.

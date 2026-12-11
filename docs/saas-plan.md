@@ -640,7 +640,7 @@ Data model: `tax_rates` (name, `rate_bp` integer basis points, `is_inclusive`, `
 - **Tax summary** by rate, period and direction (output on sales, input on purchases), with exempt/zero-rated buckets and a filing-period export. Reports state plainly that they are records and summaries, **not tax advice or a filing**.
 - Country-specific rules (which rates exist, their names, rounding conventions, whether prices usually include tax) are **template data per country**, not branches in code. A new country is a data entry, not a release.
 - The business can define its own rates with any name and any rate (e.g. 7.5%, 8.25%, 18%), so unusual jurisdictions work.
-- **E-invoicing mandates are out of scope** (A6) and the pricing page says which countries are supported at launch.
+- **E-invoicing mandates are out of scope** (A6): no clearance, no Peppol or ZATCA integration. §7.7 records the current rules, what the product does and what the business must do outside it.
 
 ### 7.3 Paddle approval checklist — the first billing task
 
@@ -729,6 +729,174 @@ signup → onboarding completed ──► trialing (10 days, full features, no c
 - **Read-only** means: login, view, search, print, export, pay — and nothing that writes. Enforced in `withAuth` (`writable = false` → write permission denied with a friendly upgrade payload), not by hiding buttons. Background writes (scheduled reports, recurring invoices) pause. Nothing is deleted, ever, for non-payment.
 - After 90 days read-only, a further "dormant" state keeps login + export and reduces email to monthly. Deletion only on explicit owner request (§11.6).
 - **Limits** are soft at the boundary: hitting `max_invoices_per_month` warns from 80% and never blocks viewing, exporting or paying; hard block only on the next write, with a 10% grace band. `usage_counters` are incremented in the same transaction as the write and reconciled nightly against source tables, so a counter bug cannot silently over- or under-bill.
+
+### 7.7 Invoice content, numbering and e-invoicing — research for Phase 1c
+
+**Checked:** 10 December 2026, from the pages listed at the end of this section.
+This section guides Phase 1c (invoices, credit notes, PDF). It is research, not
+legal advice. It does not claim that the product is compliant in any country.
+
+#### 7.7.1 United Arab Emirates
+
+- **Full tax invoice contents** (Cabinet Decision 52/2017, art. 59(1)): the words
+  "Tax Invoice"; supplier name, address and TRN; recipient name, address and
+  TRN when the recipient is registered; a sequential invoice number or one that
+  identifies the invoice and its place in a series; issue date; date of supply
+  when different; description of the goods or services; per line the unit price,
+  quantity or volume, tax rate and amount payable; any discount; the gross
+  amount in AED; the VAT amount in AED and the exchange rate when another
+  currency is used; and a reverse-charge statement where it applies.
+- **Simplified tax invoice** (art. 59(2)): the words "Tax Invoice"; supplier
+  name, address and TRN; issue date; description; total and VAT in AED. It is
+  allowed when the buyer is not registered, or is registered and the value is
+  at most AED 10,000.
+- **Numbering:** the number must be sequential, or must identify the invoice and
+  its order in an invoice series. There is no rule that the numbers form one
+  gapless national sequence.
+- **Credit note** (art. 60): the words "Tax Credit Note", supplier details, the
+  buyer's details when registered, the issue date, the original value, the
+  correct value, the difference and the VAT on the difference, a short reason,
+  and enough detail to identify the supply. Issue it within 14 days of the
+  adjustment event (VAT Law art. 61–62).
+- **Timing:** a full tax invoice is normally issued within 14 days of the date of
+  supply (VAT Law art. 67).
+- **Retention:** 5 years after the tax period, and 15 years for records about
+  real property (VAT Executive Regulation art. 71; Cabinet Resolution 74/2023).
+- **Language:** the invoice rules do not name Arabic. Documents given to the FTA
+  must be in Arabic, and some Emirates ask for Arabic invoices. The FTA can
+  require a translation.
+- **E-invoicing:** Ministerial Decisions 243 and 244 of 2025 set a five-corner,
+  Peppol-based model for in-scope B2B and B2G supplies. Pilot from 1 July 2026.
+  Implementation: revenue of AED 50 million or more by 1 January 2027; below
+  that by 1 July 2027; government entities by 1 October 2027. B2C is excluded
+  until a later decision. **No QR code rule for ordinary VAT invoices was
+  found.**
+- **Penalties:** AED 2,500 per case for no tax invoice or no credit note;
+  AED 10,000 for the first record-keeping failure.
+
+#### 7.7.2 Saudi Arabia (ZATCA, Fatoora)
+
+- **Phase 1 (generation)** has applied to resident VAT taxpayers since
+  4 December 2021. Standard invoices must carry the buyer's VAT number when the
+  buyer is registered; **simplified invoices must carry a QR code**.
+- **QR code:** base64 of Tag-Length-Value fields — seller name, seller VAT
+  number, timestamp, invoice total with VAT, VAT total (tags 1–5, from
+  4 December 2021). Phase 2 adds tags 6–9 (hash, signature, public key, stamp).
+- **Language:** invoices must be in Arabic. Other languages may appear as well.
+- **Numbering:** one sequence per solution unit, and the counter must not be
+  reset. A separate sequence per branch is allowed if each is clear.
+- **Credit and debit notes** must reference the original invoice and state the
+  reason.
+- **Retention:** 6 years from the end of the tax period (11 and 15 years for
+  movable and immovable capital assets).
+- **Phase 2 (integration):** 25 waves announced by July 2026. Wave 24 (revenue
+  above SAR 375,000) integrates by 30 June 2026; wave 25 (above SAR 187,500)
+  by 1 February 2027. Nearly every VAT-registered business is covered, but ZATCA
+  has not said that coverage is complete.
+- **Phase 2 format:** UBL XML, or PDF/A-3 with the XML inside; SHA-256 hash chain;
+  cryptographic stamp; standard invoices are cleared before sending, simplified
+  invoices are reported within 24 hours. **No 6-hour rule was found.**
+- **Penalties:** for example SAR 10,000 to 50,000 for not integrating, and
+  SAR 1,000 and up for a missing QR code or a missing mandatory field.
+
+#### 7.7.3 Other common regimes, in one table
+
+| Market | Mandatory fields | Numbering | Credit note | Retention | E-invoicing |
+| --- | --- | --- | --- | --- | --- |
+| EU (VAT Directive art. 226) | Issue date, supplier and customer details, VAT ids where needed, quantity and description, unit price, discounts, rate and VAT amount, per-rate breakdown, reverse-charge or exemption wording | One or more series, unique number | Any document that amends and refers to the original invoice (art. 219) | Each member state: 4–10 years, mostly 5–7 | ViDA adopted March 2025: domestic mandates allowed from April 2025, EU digital reporting from 1 July 2030. Germany must receive from 2025 and issue from 2027. France: receive from September 2026, issue by size from September 2026 and September 2027. Italy: SDI since 2019. Spain: VeriFactu postponed to before 6 October 2028 |
+| UK (VAT Regulations 1995, reg. 14) | Sequential number, tax point, supplier details and VAT number, customer details, description, quantity, rate, amount before VAT, VAT in sterling | One or more series | reg. 15C: own number, original invoice reference, decrease and VAT, within 14 days | 6 years | Making Tax Digital since April 2022; no B2B e-invoicing mandate |
+| India (CGST Rule 46) | GSTIN, consecutive serial, date, recipient, HSN/SAC, description, quantity, taxable value, rate, tax, place of supply, reverse-charge flag, IRN QR where e-invoicing applies | Up to 16 characters, unique for the financial year | Rule 53(1A): own serial, original invoice, tax credited; section 34: by 30 November after the year | 72 months (6 years) | e-invoice with IRN for turnover above ₹5 crore since 1 August 2023 |
+| Pakistan (Sales Tax Act s.23) | Serial number, supplier and recipient details and registration numbers, date, description, quantity, value before tax, tax, value with tax | Serial number; a verifiable FBR number is being introduced | Debit and credit notes, now electronic | 6 years | FBR e-invoicing and POS integration from 2025; all registered persons by SRO 1413(I)/2025 |
+| US | No federal rule. Some states want the permit number and the tax shown separately | Commercial practice | Commercial practice | State law | No federal or state mandate found |
+
+#### 7.7.4 What the MVP (Phase 1c) supports
+
+- Draft and final invoices with **gapless, per-business sequential numbers** from
+  the business's own number format, allocated in the same transaction as the
+  finalization.
+- The fields a full tax invoice needs: supplier name, address and tax number;
+  buyer name, address and tax number; issue date; due date; per-line unit price,
+  quantity, tax rate and amount; discounts; VAT per rate; totals in the business
+  currency.
+- **Multiple tax rates, inclusive or exclusive**, with the tax name and rate
+  copied onto each line.
+- Credit notes with their **own sequence**, a link to the invoice and a reason.
+- **A QR placeholder slot on the PDF**, filled only when a country profile says
+  it is required. The first profile is Saudi Arabia (TLV tags 1–5).
+- Retention is by keeping every finalized document and its PDF, with no edit and
+  no delete. There is no retention timer or purge.
+- An audit trail and a public link that the owner can revoke.
+
+#### 7.7.5 What the MVP does NOT support — say this, do not imply it
+
+- **No clearance, no reporting and no network integration.** No ZATCA CSID, no
+  UBL XML, no Peppol, no SDI, no IRN, no hash chain and no cryptographic stamp.
+  A document from this product is **not** a Phase 2 Saudi e-invoice and **not** a
+  UAE e-invoice under Decision 244/2025.
+- **No UAE five-corner model** and no ASP. No B2G support.
+- **No Arabic invoice text.** The Saudi QR is the only Arabic-capable part
+  planned, and only if the owner fills it in.
+- **No VAT return, no filing and no FTA or ZATCA submission.** The tax summary
+  is a record, not a return.
+- **No zero-rating or exemption codes, no reverse-charge statement, no
+  compound tax.** These are Phase 3.
+- **No automatic exchange rate.** Phase 1 is one currency per business.
+- **No legal proof of identity of the buyer.** Nothing checks a TRN or VAT number.
+
+#### 7.7.6 What a business must do outside this product
+
+1. Register for VAT or sales tax and put the correct number in the business
+   profile. The product prints what it is given.
+2. Check that its invoices carry every field its tax authority requires, and use
+   the tax rates its accountant approved.
+3. Join an accredited e-invoicing provider (an ASP in the UAE, a ZATCA-compliant
+   solution in Saudi Arabia) and send the real e-invoices through it.
+4. Keep the records for the period its law requires. This product keeps them,
+   but the business must export and store them if it leaves, and must produce
+   them on request.
+5. File the returns and pay the tax. A person or an accountant does this.
+6. Add Arabic text where local law requires it.
+
+#### 7.7.7 What I could not verify
+
+- Any change to the UAE dates after Decision 244/2025, and whether a QR code
+  becomes mandatory for ordinary UAE invoices. No official text was found.
+- ZATCA wave 6 and 11 dates are quoted from ZATCA pages through EY and PwC,
+  because the ZATCA news pages were not fetched. Wave 23 has an Arabic page
+  only.
+- Whether ZATCA now covers every VAT-registered business. No announcement says
+  so, and no wave 26 exists.
+- The exact EU retention period per member state, and the Spanish RD 238/2026
+  B2B calendar.
+- The Pakistani notification date for the new FBR invoice number.
+- US state invoice rules: no 50-state survey was done.
+
+#### 7.7.8 Sources
+
+- UAE: [Cabinet Decision 52/2017, art. 59–60](https://uaelegislation.gov.ae/en/legislations/1226),
+  [VAT Law art. 61–69](https://uaelegislation.gov.ae/en/legislations/1227),
+  [MoF Decision 244/2025](https://mof.gov.ae/wp-content/uploads/2025/10/Ministerial-Decision-No.-244-of-2025-on-the-Implementation-of-the-Electronic-Invoicing-System.pdf),
+  [FTA e-invoicing page](https://tax.gov.ae/en/taxes/Vat/uae.einvoicing.aspx),
+  [Cabinet Resolution 40/2017 penalties](https://uaelegislation.gov.ae/en/legislations/1232).
+- Saudi Arabia: [Phase 1 preparation](https://zatca.gov.sa/en/E-Invoicing/PreparingYourBusiness/Phase1/Pages/How-to-prepare.aspx),
+  [roll-out phases](https://zatca.gov.sa/en/E-Invoicing/Introduction/Pages/roll-out-phases.aspx),
+  [wave 25](https://zatca.gov.sa/en/MediaCenter/News/Pages/Wave25-E-invoicing.aspx),
+  [security features standard](https://zatca.gov.sa/ar/E-Invoicing/SystemsDevelopers/Documents/20230519_ZATCA_Electronic_Invoice_Security_Features_Implementation_Standards_vF.pdf),
+  [tax invoicing guideline](https://zatca.gov.sa/en/HelpCenter/guidelines/Documents/Guideline-for-Tax-Invoicing-and-Records-under-VAT-Provisions.pdf).
+- EU: [VAT Directive 2006/112/EC](https://eur-lex.europa.eu/eli/dir/2006/112/2025-04-14/eng),
+  [ViDA](https://taxation-customs.ec.europa.eu/taxation/vat/vat-digital-age-vida_en),
+  [Germany BMF FAQ](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html),
+  [France e-invoicing](https://www.impots.gouv.fr/actualite/facturation-electronique),
+  [Spain AEAT note](https://sede.agenciatributaria.gob.es/Sede/en_gb/iva/sistemas-informaticos-facturacion-verifactu/nota-informativa-ampliacion-plazo-adaptacion-facturacion.html).
+- UK: [VAT Regulations 1995 reg. 14, 15C, 16A](https://www.legislation.gov.uk/uksi/1995/2518/regulation/14),
+  [VAT Notice 700/21](https://www.gov.uk/government/publications/vat-notice-70021-keeping-vat-records).
+- India: [CGST Rule 46](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html),
+  [Rule 53](https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule53_v1.00.html),
+  [e-invoice portal](https://einvoice.gst.gov.in/faqs).
+- Pakistan: [Sales Tax Act 1990 to 30 June 2026](https://download1.fbr.gov.pk/Docs/20267171373418951SalesTaxAct1990updatedupto30.06.2026.pdf),
+  [SRO 1413(I)/2025](https://download1.fbr.gov.pk/Docs/2026331133557466STGO01of2026.pdf).
+- US: [CDTFA Publication 73](https://cdtfa.ca.gov/formspubs/pub73.pdf),
+  [Streamlined Sales Tax remote-seller guidance](https://www.streamlinedsalestax.org/for-businesses/remote-seller-faqs/remote-seller-state-guidance).
 
 ---
 
