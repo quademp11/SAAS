@@ -1,12 +1,12 @@
 sales run: 8/8 steps passed
-invoice: INV-2026-00001 (b701a90b-2070-40eb-9315-c659791696a3)
-public link: http://127.0.0.1:3000/i/Bsu11P4ZTsVaF6QlmOeLpRG6mokzX0kqJSL6hyKRzoQ
+invoice: INV-2026-00001 (6b84fe48-c850-4c03-8b8d-2fc6d1f52384)
+public link: http://127.0.0.1:3100/i/brqSEL5rJfen-thSoYXK4IiLNy_xw6Ac8pQVKzQzXOs
 
-PASS  setup: a customer and a product exist (110 ms)
-PASS  sale: a sale is three clicks: search, add, save and finalize (1973 ms)
-PASS  payment: the payment sheet settles the invoice (1366 ms)
-PASS  share: the public link opens signed out and its PDF downloads (970 ms)
-PASS  pdf: the signed-in owner can download both papers (148 ms)
-PASS  credit: a credit note reduces what the customer owes and cannot exceed it (135 ms)
-PASS  isolation: a second business cannot read the invoice or its PDF (4216 ms)
-PASS  a11y: the three sales screens pass axe while signed in (6 ms)
+PASS  setup: a customer and a product exist (51 ms)
+PASS  sale: a sale is three clicks: search, add, save and finalize (1258 ms)
+PASS  payment: the payment sheet settles the invoice (1035 ms)
+PASS  share: the public link opens signed out and its PDF downloads (648 ms)
+PASS  pdf: the signed-in owner can download both papers (91 ms)
+PASS  credit: a credit note reduces what the customer owes and cannot exceed it (88 ms)
+PASS  isolation: a second business cannot read the invoice or its PDF (1597 ms)
+PASS  a11y: the three sales screens pass axe while signed in (2 ms)

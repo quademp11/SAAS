@@ -25,8 +25,9 @@ customer credit), `reconciliation.ts` (four checks that throw).
 matrix test covers them. New permissions: `invoices.write`, `payments.write`,
 `credit_notes.write`, `invoices.share`.
 - **PDF** (`src/domain/pdf.ts`): A4 tax invoice and 80 mm receipt, plus credit
-notes; accent colour, footer and logo mark from the business settings. A ZATCA
-Phase 1 QR is drawn only for Saudi documents with a VAT number.
+notes; accent colour, footer and logo mark from the business settings. A Saudi
+document says plainly that it is not a ZATCA e-invoice: no QR is drawn until a
+real, stamped e-invoice exists.
 - **Screens**: `/sales`, `/sales/new` (search or scan, quick-add customer,
 payment sheet), `/sales/[id]` (finalize, pay, credit note, share, email, PDF,
 receipt), `/settings/invoices` (number formats, terms, footer, colour, posting
@@ -38,10 +39,11 @@ accounts), and the signed-out `/i/[token]` page.
 | --- | --- |
 | `bun run typecheck` | pass |
 | `bun test` | 186 tests, 184 pass, 2 skip, 0 fail (about 156 s) |
-| `bun run test:pg tests/invoices.test.ts tests/permissions.test.ts` | 34 pass on real PostgreSQL 17 |
-| `bun run build` | pass |
-| `bun run test:sales` | 8/8 steps pass, axe finds nothing on the three screens |
-| `bun run test:pg tests/invoices.test.ts` after the fix below | 26 pass, 3 runs in a row |
+| `bun run test:pg` | 15/15 files pass on real PostgreSQL 17, one process each |
+| `bun run test:pg tests/invoices.test.ts` | 26 pass, three runs in a row |
+| `bun run build` | pass, including the edge bundle of the instrumentation hook |
+| `bun run test:dev` | pass: `/login` 200, `/api/auth/session` 401 |
+| `bun run test:sales` | 8/8 steps, 42 s, production build on a fresh migrated database |
 
 CI run 42 failed on real PostgreSQL: the two-tab test let both payments
 through. The balance was read in the same locking statement, with the view from
@@ -49,22 +51,38 @@ before the wait. `lockInvoices` now locks the rows first and reads the
 allocated sums in a second statement, so the second tab sees the first tab's
 money.
 
-CI run 43 then passed typecheck, PGlite, real PostgreSQL and the build, and
-stopped at the click-through step: `scripts/e2e.mjs` signs nobody in and needs
-the sample data in a database, which a fresh CI database has not got. That step
-has never passed in CI and is a separate piece of work.
+CI run 43 passed typecheck, PGlite, real PostgreSQL and the build, then stopped
+at the click-through step: `scripts/e2e.mjs` signs nobody in and needs the sample
+data in a database, which a fresh CI database has not got. That step is still
+red and is a separate piece of work.
+
+The real-Postgres suite now starts one `bun test` process per file. One process
+running every file used to hang or crash part way through, and the file that died
+was invisible. The runner stops on any non-zero exit, treats a signal, a crash
+code or a ten-minute timeout as a failure, and kills the file in flight when the
+runner is signalled. While fixing this, one email test process segfaulted inside
+Bun itself (exit 3, "Bun has crashed"); the same file passed alone three times
+in a row, and the next full run passed 15/15. That is a Bun runtime fault, not a
+test failure, and the runner now reports it as a crash instead of hiding it.
+
+The startup settings check (brand, encryption key, email provider) moved to
+`src/instrumentation.node.ts`, loaded only when `NEXT_RUNTIME` is `nodejs`.
+Putting it on the first database use made `pg` reach the edge bundle and broke
+`next dev`; leaving it unawaited could not refuse a start. The documented
+runtime split does both jobs, and `bun run build` proves the edge bundle.
 
 ### Not verified, or not built
 
-- **The full real-Postgres suite did not finish here.** `bun run test:pg` crashed
-  with a Bun segmentation fault after five auth tests; the same harness then ran
-  the invoice and permission files cleanly. CI is the first full proof.
+- **The CI click-through gate is still red.** `scripts/e2e.mjs` needs a seeded
+  database and a sign-in; a fresh CI database has neither. The new steps around
+  it (dev smoke, sales click-through) do pass locally.
+- **One Bun crash was seen** in a real-Postgres test process; it did not repeat.
+  The suite is green, but the runtime fault is Bun's, not the app's.
 - **Email is queued, not delivered.** The invoice email goes to the outbox; no
   real provider exists yet.
-- **The QR is a Phase 1 placeholder.** It is not a ZATCA-cleared e-invoice and
-  the product does not claim compliance (see `docs/saas-plan.md` §7.7).
-- **No customer ledger, expenses or reports** — that is 1c-ii and has not
-  started.
+- **No ZATCA e-invoice.** A Saudi document says so, and no QR is drawn; the
+  product does not claim compliance (see `docs/saas-plan.md` §7.7).
+- **No customer ledger, expenses or reports yet** — that is 1c-ii.
 - The screenshots show the fixed mobile bar over page content in a full-page
   capture; that is the capture, not the layout.
 
