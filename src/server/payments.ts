@@ -76,18 +76,29 @@ function isoDate(value: string | Date): string {
 
 async function lockInvoices(tx: Tx, businessId: string, ids: string[]): Promise<Map<string, LockedInvoice>> {
   if (ids.length === 0) return new Map();
-  const rows = await tx.query<LockedInvoice>(
-    `select i.id, i.number, i.currency, i.total_minor::text, i.credited_minor::text, i.finalized_at,
-            coalesce((select sum(case a.direction when 'apply' then a.amount_minor else -a.amount_minor end)
-                        from payment_allocations a
-                       where a.business_id = i.business_id and a.invoice_id = i.id), 0)::text as allocated
+  // Lock first, then read the allocated sums in a second statement. Both tabs
+  // start with the same view; the loser of this lock waits for the winner to
+  // commit, and its next statement then sees the winner's allocation. Reading
+  // the sum inside the locking statement kept the old view, so both tabs
+  // passed the balance check and the invoice was paid twice.
+  const rows = await tx.query<Omit<LockedInvoice, "allocated">>(
+    `select i.id, i.number, i.currency, i.total_minor::text, i.credited_minor::text, i.finalized_at
        from invoices i
       where i.business_id = $1 and i.id = any($2::uuid[])
       order by i.id
       for update`,
     [businessId, ids],
   );
-  return new Map(rows.map((row) => [row.id, row]));
+  const allocated = await tx.query<{ invoice_id: string; allocated: string }>(
+    `select a.invoice_id,
+            sum(case a.direction when 'apply' then a.amount_minor else -a.amount_minor end)::text as allocated
+       from payment_allocations a
+      where a.business_id = $1 and a.invoice_id = any($2::uuid[])
+      group by a.invoice_id`,
+    [businessId, ids],
+  );
+  const sums = new Map(allocated.map((row) => [row.invoice_id, row.allocated]));
+  return new Map(rows.map((row) => [row.id, { ...row, allocated: sums.get(row.id) ?? "0" }]));
 }
 
 function invoiceBalance(invoice: LockedInvoice): bigint {

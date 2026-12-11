@@ -41,6 +41,13 @@ accounts), and the signed-out `/i/[token]` page.
 | `bun run test:pg tests/invoices.test.ts tests/permissions.test.ts` | 34 pass on real PostgreSQL 17 |
 | `bun run build` | pass |
 | `bun run test:sales` | 8/8 steps pass, axe finds nothing on the three screens |
+| `bun run test:pg tests/invoices.test.ts` after the fix below | 26 pass, 3 runs in a row |
+
+CI run 42 failed on real PostgreSQL: the two-tab test let both payments
+through. The balance was read in the same locking statement, with the view from
+before the wait. `lockInvoices` now locks the rows first and reads the
+allocated sums in a second statement, so the second tab sees the first tab's
+money.
 
 ### Not verified, or not built
 
