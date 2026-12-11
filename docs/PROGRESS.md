@@ -86,6 +86,30 @@ runtime split does both jobs, and `bun run build` proves the edge bundle.
 - The screenshots show the fixed mobile bar over page content in a full-page
   capture; that is the capture, not the layout.
 
+## Phase 1c-ii started: the customer statement — 12 December 2026
+
+**Status:** the ledger read and its endpoint exist and are tested; the screen
+still shows sample data. A5 is done: onboarding shows the Saudi e-invoicing
+limit when the country is Saudi Arabia, and an invoice for a Saudi business
+repeats it beside the share actions.
+
+### Verified
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass |
+| `bun run test:pg tests/customer-ledger.test.ts` | 5 pass on real PostgreSQL 17 |
+| `bun test tests/permissions.test.ts` | 11 pass; the new route is in the policy table |
+
+- `GET /api/businesses/:businessId/customers/:customerId/ledger` reads one
+  customer's statement from the documents: finalized invoices are debits,
+  payments and credit notes are credits. The balance is never stored, an
+  unallocated payment shows as an account in credit, and the ageing buckets
+  come from due dates.
+- The `/customers/[id]` screen is not wired to it yet. Its links still use the
+  sample ids (`c-1042`), so the next step is the customer list and the dashboard
+  links, then the screen itself.
+
 ## Test speed and CI triggers — 10 December 2026
 
 **Status:** plain `bun test` went from **522 s to 88 s** with the same 163 tests
