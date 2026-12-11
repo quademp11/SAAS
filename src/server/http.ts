@@ -54,14 +54,11 @@ export function optionalString(body: Record<string, unknown>, key: string): stri
 }
 
 /**
- * Whether the host in front of the app is a proxy we control. Forwarded
- * headers are set by the client's connection, so trusting them without this
- * setting lets anyone claim to be any origin.
+ * Proxy trust lives in its own module with no imports, because the
+ * instrumentation hook reads it and must not pull in `pg`.
  */
-export function trustProxy(env: Record<string, string | undefined> = process.env): boolean {
-  const value = env.TRUSTED_PROXY?.trim().toLowerCase();
-  return value === "1" || value === "true" || value === "yes" || value === "on";
-}
+export { proxyTrustProblems, trustProxy } from "./proxy-trust";
+import { trustProxy } from "./proxy-trust";
 
 /**
  * Mutations must come from our own origin (or a non-browser client that sends
@@ -143,22 +140,6 @@ export function clearSessionCookie(response: NextResponse): NextResponse {
     maxAge: 0,
   });
   return response;
-}
-
-/**
- * Startup warnings about proxy trust. A production server with TRUSTED_PROXY off
- * has no client address at all, so per-IP rate limiting is blind — either there
- * is no proxy and nobody can be told apart, or a proxy exists and every request
- * looks like the proxy. Say so once at startup rather than discovering it later.
- */
-export function proxyTrustProblems(env: Record<string, string | undefined> = process.env): string[] {
-  if (env.NODE_ENV !== "production") return [];
-  if (trustProxy(env)) return [];
-  return [
-    "TRUSTED_PROXY is off: clientIp is null, so per-IP rate limiting is blind. " +
-      "Set it (e.g. TRUSTED_PROXY=1) when a proxy you control terminates TLS in front of the app; " +
-      "leave it off only when the app is not reachable from the internet directly.",
-  ];
 }
 
 /**

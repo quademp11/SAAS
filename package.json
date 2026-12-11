@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "test:pg": "bun scripts/test-postgres.mjs",
+    "test:dev": "bun scripts/dev-smoke.mjs",
     "settings:keygen": "bun scripts/settings-key.mjs --generate",
     "settings:check": "bun scripts/settings-key.mjs --check",
     "settings:rotate": "bun scripts/settings-rotate.mjs",
