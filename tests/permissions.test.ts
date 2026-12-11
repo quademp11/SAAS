@@ -79,6 +79,29 @@ describe("route coverage", () => {
 describe("role permission matrix", () => {
   const endpoints = Object.keys(ENDPOINT_POLICIES) as EndpointKey[];
 
+  const INVOICE_READS: EndpointKey[] = [
+    "GET /api/businesses/:businessId/invoices",
+    "GET /api/businesses/:businessId/invoices/:invoiceId",
+    "GET /api/businesses/:businessId/invoices/:invoiceId/pdf",
+    "GET /api/businesses/:businessId/payment-methods",
+    "GET /api/businesses/:businessId/payments",
+    "GET /api/businesses/:businessId/credit-notes",
+    "GET /api/businesses/:businessId/credit-notes/:creditNoteId",
+    "GET /api/businesses/:businessId/credit-notes/:creditNoteId/pdf",
+  ];
+  const INVOICE_WRITES: EndpointKey[] = [
+    "POST /api/businesses/:businessId/invoices",
+    "PATCH /api/businesses/:businessId/invoices/:invoiceId",
+    "POST /api/businesses/:businessId/invoices/:invoiceId/finalize",
+    "POST /api/businesses/:businessId/payments",
+    "POST /api/businesses/:businessId/payments/:paymentId/reverse",
+  ];
+  const INVOICE_SHARE: EndpointKey[] = [
+    "POST /api/businesses/:businessId/invoices/:invoiceId/share",
+    "DELETE /api/businesses/:businessId/invoices/:invoiceId/share",
+    "POST /api/businesses/:businessId/invoices/:invoiceId/email",
+  ];
+
   // Reads need only business.read, so every member may open a list or a record.
   const READS: EndpointKey[] = [
     "GET /api/businesses/:businessId/customers",
@@ -94,6 +117,7 @@ describe("role permission matrix", () => {
     "POST /api/businesses/:businessId/views",
     "DELETE /api/businesses/:businessId/views/:viewId",
     "GET /api/businesses/:businessId/checklist",
+    ...INVOICE_READS,
   ];
   const CUSTOMER_WRITES: EndpointKey[] = [
     "POST /api/businesses/:businessId/customers",
@@ -125,22 +149,32 @@ describe("role permission matrix", () => {
       ...CUSTOMER_WRITES,
       ...PRODUCT_WRITES,
       ...IMPORT_WRITES,
+      ...INVOICE_WRITES,
+      ...INVOICE_SHARE,
       EXPORT,
+      "POST /api/businesses/:businessId/credit-notes",
       "GET /api/businesses/:businessId/members",
       "GET /api/businesses/:businessId/trial-balance",
+      "GET /api/businesses/:businessId/reconciliation",
       "POST /api/businesses/:businessId/journal",
+      "GET /api/businesses/:businessId/invoice-settings",
     ],
     sales: [
       ...READS,
       ...CUSTOMER_WRITES,
+      ...INVOICE_WRITES,
+      ...INVOICE_SHARE,
       EXPORT,
       "GET /api/businesses/:businessId/members",
     ],
     accountant: [
       ...READS,
+      ...INVOICE_SHARE,
       EXPORT,
+      "POST /api/businesses/:businessId/credit-notes",
       "GET /api/businesses/:businessId/audit",
       "GET /api/businesses/:businessId/trial-balance",
+      "GET /api/businesses/:businessId/reconciliation",
       "GET /api/onboarding",
       "POST /api/onboarding",
     ],

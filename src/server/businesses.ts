@@ -13,15 +13,52 @@ import { authorize, isRole, permissionsFor, type Permission, type PermissionCont
 /** Seeded per business; owners can edit these rows later. */
 const STARTER_CHART = [
   { code: "1000", name: "Cash", type: "asset", normal: "debit" },
+  { code: "1010", name: "Bank", type: "asset", normal: "debit" },
   { code: "1100", name: "Accounts receivable", type: "asset", normal: "debit" },
   { code: "1200", name: "Inventory", type: "asset", normal: "debit" },
   { code: "2000", name: "Accounts payable", type: "liability", normal: "credit" },
   { code: "2100", name: "Tax payable", type: "liability", normal: "credit" },
+  { code: "2200", name: "Customer credits", type: "liability", normal: "credit" },
   { code: "3000", name: "Opening balance equity", type: "equity", normal: "credit" },
   { code: "4000", name: "Sales revenue", type: "revenue", normal: "credit" },
   { code: "5000", name: "Cost of goods sold", type: "expense", normal: "debit" },
   { code: "6000", name: "Operating expenses", type: "expense", normal: "debit" },
 ] as const;
+
+/**
+ * Payment methods the owner can use on day one. The set follows the country; a
+ * business may add, rename or deactivate methods, and each one always names the
+ * account the money lands in.
+ */
+const COUNTRY_METHODS: Readonly<Record<string, readonly { name: string; kind: string; code: string }[]>> = {
+  AE: [
+    { name: "Cash", kind: "cash", code: "1000" },
+    { name: "Card", kind: "card", code: "1000" },
+    { name: "Bank transfer", kind: "bank", code: "1010" },
+    { name: "Cheque", kind: "cheque", code: "1010" },
+    { name: "Mobile wallet", kind: "wallet", code: "1000" },
+  ],
+  SA: [
+    { name: "Cash", kind: "cash", code: "1000" },
+    { name: "Mada card", kind: "card", code: "1000" },
+    { name: "Bank transfer", kind: "bank", code: "1010" },
+  ],
+  PK: [
+    { name: "Cash", kind: "cash", code: "1000" },
+    { name: "Bank transfer", kind: "bank", code: "1010" },
+    { name: "Easypaisa", kind: "wallet", code: "1000" },
+  ],
+};
+
+const DEFAULT_METHODS = [
+  { name: "Cash", kind: "cash", code: "1000" },
+  { name: "Card", kind: "card", code: "1000" },
+  { name: "Bank transfer", kind: "bank", code: "1010" },
+] as const;
+
+export function paymentMethodsFor(country: string) {
+  return COUNTRY_METHODS[country.toUpperCase()] ?? DEFAULT_METHODS;
+}
 
 export type BusinessSummary = {
   id: string;
@@ -68,6 +105,28 @@ export async function createBusiness(
       await tx.query(
         `insert into accounts (business_id, code, name, type, normal_side) values ($1, $2, $3, $4, $5)`,
         [businessId, account.code, account.name, account.type, account.normal],
+      );
+    }
+
+    // Where a finalized invoice, a payment and a credit note post. The owner can
+    // point these at other accounts later; the defaults are the starter chart.
+    await tx.query(
+      `update businesses set
+         receivable_account_id = (select id from accounts where business_id = $1 and code = '1100'),
+         revenue_account_id = (select id from accounts where business_id = $1 and code = '4000'),
+         tax_account_id = (select id from accounts where business_id = $1 and code = '2100'),
+         advance_account_id = (select id from accounts where business_id = $1 and code = '2200')
+       where id = $1`,
+      [businessId],
+    );
+
+    let sort = 0;
+    for (const method of paymentMethodsFor(country)) {
+      sort += 1;
+      await tx.query(
+        `insert into payment_methods (business_id, name, kind, account_id, sort)
+         values ($1, $2, $3, (select id from accounts where business_id = $1 and code = $4), $5)`,
+        [businessId, method.name, method.kind, method.code, sort],
       );
     }
 

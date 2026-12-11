@@ -4,7 +4,7 @@
  */
 
 /** The two transactional emails the product sends. */
-export type EmailTemplateName = "verification" | "reset";
+export type EmailTemplateName = "verification" | "reset" | "invoice";
 
 /** A message rendered from a template, before it is addressed and queued. */
 export type RenderedEmail = {

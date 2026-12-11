@@ -26,6 +26,10 @@ export const PERMISSIONS = [
   "products.write",
   "catalog.write",
   "import.run",
+  "invoices.write",
+  "payments.write",
+  "credit_notes.write",
+  "invoices.share",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -47,9 +51,28 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "products.write",
     "catalog.write",
     "import.run",
+    "invoices.write",
+    "payments.write",
+    "credit_notes.write",
+    "invoices.share",
   ],
-  sales: ["business.read", "member.read", "customers.write", "export.data"],
-  accountant: ["business.read", "ledger.read", "audit.read", "export.data"],
+  sales: [
+    "business.read",
+    "member.read",
+    "customers.write",
+    "export.data",
+    "invoices.write",
+    "payments.write",
+    "invoices.share",
+  ],
+  accountant: [
+    "business.read",
+    "ledger.read",
+    "audit.read",
+    "export.data",
+    "credit_notes.write",
+    "invoices.share",
+  ],
   viewer: ["business.read"],
 };
 
@@ -148,6 +171,32 @@ export const ENDPOINT_POLICIES = {
   "GET /api/businesses/:businessId/audit": "audit.read",
   "GET /api/businesses/:businessId/trial-balance": "ledger.read",
   "POST /api/businesses/:businessId/journal": "ledger.post",
+
+  "GET /api/businesses/:businessId/invoices": "business.read",
+  "POST /api/businesses/:businessId/invoices": "invoices.write",
+  "GET /api/businesses/:businessId/invoices/:invoiceId": "business.read",
+  "PATCH /api/businesses/:businessId/invoices/:invoiceId": "invoices.write",
+  "POST /api/businesses/:businessId/invoices/:invoiceId/finalize": "invoices.write",
+  "POST /api/businesses/:businessId/invoices/:invoiceId/share": "invoices.share",
+  "DELETE /api/businesses/:businessId/invoices/:invoiceId/share": "invoices.share",
+  "GET /api/businesses/:businessId/invoices/:invoiceId/pdf": "business.read",
+  "POST /api/businesses/:businessId/invoices/:invoiceId/email": "invoices.share",
+
+  "GET /api/businesses/:businessId/payment-methods": "business.read",
+  "GET /api/businesses/:businessId/payments": "business.read",
+  "POST /api/businesses/:businessId/payments": "payments.write",
+  "POST /api/businesses/:businessId/payments/:paymentId/reverse": "payments.write",
+
+  "GET /api/businesses/:businessId/credit-notes": "business.read",
+  "POST /api/businesses/:businessId/credit-notes": "credit_notes.write",
+  "GET /api/businesses/:businessId/credit-notes/:creditNoteId": "business.read",
+  "GET /api/businesses/:businessId/credit-notes/:creditNoteId/pdf": "business.read",
+
+  "GET /api/businesses/:businessId/reconciliation": "ledger.read",
+  "GET /api/businesses/:businessId/invoice-settings": "settings.read",
+  "PATCH /api/businesses/:businessId/invoice-settings": "settings.update",
+
+  "GET /api/public/invoices/:token/pdf": null,
 } as const satisfies Record<string, Permission | null>;
 
 export type EndpointKey = keyof typeof ENDPOINT_POLICIES;

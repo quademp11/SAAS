@@ -104,6 +104,42 @@ export function verificationEmail(
   };
 }
 
+/**
+ * "Your invoice" — sent from the invoice screen. It carries a revocable public
+ * link; the PDF is not attached, so a bounced mailbox cannot leak the document
+ * to someone else.
+ */
+export function invoiceEmail(
+  input: { to: string; businessName: string; number: string; total: string; link: string },
+  view: EmailBrand = staticEmailBrand(),
+): RenderedEmail {
+  const subject = `Invoice ${input.number} from ${input.businessName}`;
+  return {
+    template: "invoice",
+    subject,
+    text: [
+      `Hello,`,
+      "",
+      `${input.businessName} sent you invoice ${input.number} for ${input.total}.`,
+      `Open it here: ${input.link}`,
+      "",
+      "The business can stop this link at any time.",
+      "",
+      `${view.name} · ${view.supportEmail}`,
+    ].join("\n"),
+    html: layout(
+      subject,
+      [
+        paragraph(`Hello,`),
+        paragraph(`${input.businessName} sent you invoice ${input.number} for ${input.total}.`),
+        button(input.link, "Open the invoice"),
+        muted("The business can stop this link at any time. Reply to the business if something looks wrong."),
+      ].join("\n"),
+      view,
+    ),
+  };
+}
+
 /** "Choose a new password" — sent by the forgot-password form. */
 export function resetEmail(token: string, name: string, view: EmailBrand = staticEmailBrand()): RenderedEmail {
   const link = appLink("/reset-password", token, view);

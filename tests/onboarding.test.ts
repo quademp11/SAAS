@@ -288,8 +288,8 @@ describe("onboarding", () => {
         [businessId],
       );
       await tx.query(
-        `insert into invoices (business_id, number, customer_id, status, subtotal_minor, tax_minor, total_minor, currency)
-         values ($1, 'INV-2026-00001', $2, 'draft', 100, 5, 105, 'AED')`,
+        `insert into invoices (business_id, number, customer_id, subtotal_minor, tax_minor, total_minor, currency)
+         values ($1, 'INV-2026-00001', $2, 100, 5, 105, 'AED')`,
         [businessId, customer[0]!.id],
       );
     });

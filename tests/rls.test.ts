@@ -140,7 +140,8 @@ describe("cross-tenant reads and writes", () => {
 
       const accounts = await tx.query<{ business_id: string }>(`select business_id from accounts`);
       expect(accounts.every((row) => row.business_id === alpha.businessId)).toBe(true);
-      expect(accounts).toHaveLength(9);
+      // 9 foundation accounts, plus Bank (1010) and Customer credits (2200).
+      expect(accounts).toHaveLength(11);
     });
 
     await withTenant(db, beta.ctx, async (tx) => {

@@ -668,13 +668,18 @@ async function insertSampleData(
     const subtotal = lines.reduce((sum, line) => sum + line.totalMinor, 0);
     const tax = lines.reduce((sum, line) => sum + Math.round((line.totalMinor * line.taxRateBp) / 10000), 0);
     const inserted = await tx.query<{ id: string }>(
-      `insert into invoices (business_id, number, customer_id, status, subtotal_minor, tax_minor, total_minor, currency, notes, is_sample)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, true) returning id`,
+      // Sample invoices are finalized facts with a number: the sales screens
+      // list them without a special case for "example" rows.
+      `insert into invoices
+         (business_id, number, series, customer_id, issue_date, due_date,
+          subtotal_minor, net_minor, tax_minor, total_minor, currency, notes,
+          finalized_at, is_sample)
+       values ($1, $2, 'INV', $3, current_date, current_date,
+               $4, $4, $5, $6, $7, $8, now(), true) returning id`,
       [
         businessId,
         formatInvoiceNumber(invoiceNumberFormat, year, sequence),
         customerIds[invoice.customer] ?? null,
-        invoice.status,
         subtotal,
         tax,
         subtotal + tax,
