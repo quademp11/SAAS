@@ -107,6 +107,7 @@ describe("role permission matrix", () => {
     "GET /api/businesses/:businessId/customers",
     "GET /api/businesses/:businessId/customers/duplicates",
     "GET /api/businesses/:businessId/customers/:customerId",
+    "GET /api/businesses/:businessId/customers/:customerId/ledger",
     "GET /api/businesses/:businessId/products",
     "GET /api/businesses/:businessId/products/:productId",
     "GET /api/businesses/:businessId/suppliers",

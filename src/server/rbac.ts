@@ -134,6 +134,7 @@ export const ENDPOINT_POLICIES = {
   "GET /api/businesses/:businessId/customers/duplicates": "business.read",
   "PATCH /api/businesses/:businessId/customers/bulk": "customers.write",
   "GET /api/businesses/:businessId/customers/:customerId": "business.read",
+  "GET /api/businesses/:businessId/customers/:customerId/ledger": "business.read",
   "PATCH /api/businesses/:businessId/customers/:customerId": "customers.write",
   "DELETE /api/businesses/:businessId/customers/:customerId": "customers.write",
 
