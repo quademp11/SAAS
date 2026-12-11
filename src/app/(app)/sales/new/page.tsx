@@ -1,182 +1,288 @@
 "use client";
 
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  Download,
-  FileText,
-  Minus,
-  Plus,
-  Printer,
-  Search,
-  Share2,
-  Trash2,
-  UserPlus,
-  X,
-} from "lucide-react";
-import { useMemo, useState } from "react";
-import {
-  Badge,
-  Button,
-  Card,
-  Field,
-  Input,
-  Segmented,
-  Sheet,
-  toast,
-} from "@/components/ui";
-import { customers, invoiceLines, products, type Product } from "@/lib/data";
-import { lineTax, money } from "@/lib/money";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Check, Plus, Search, Trash2, UserPlus } from "lucide-react";
+import { Badge, Button, Card, Field, Input, Sheet, toast } from "@/components/ui";
+import { invoiceTotals } from "@/domain/invoice";
+import { formatMoney, parseMoney } from "@/domain/money";
+import { t } from "@/lib/i18n";
+import { useActiveBusiness } from "@/lib/live-business";
+import { api, type CustomerDto, type InvoiceDto, type PaymentMethodDto, type ProductDto } from "@/lib/sales";
 
 type Line = {
-  id: string;
-  name: string;
-  sku: string;
-  qty: number;
-  price: number;
-  discountPct: number;
-  taxBp: number;
+  key: string;
+  productId: string | null;
+  description: string;
+  quantity: string;
+  unitPriceMinor: string;
+  taxRateBp: number;
+  taxName: string;
 };
 
-type Method = "Cash" | "Card" | "Bank transfer" | "On account";
+const DEFAULT_TAX_BP = 500;
 
-const initialLines: Line[] = invoiceLines.map((line) => ({
-  id: line.id,
-  name: line.product,
-  sku: line.sku,
-  qty: line.qty,
-  price: line.price,
-  discountPct: line.discount,
-  taxBp: line.taxBp,
-}));
-
-function compute(entries: Line[]) {
-  return entries.reduce(
-    (totals, line) => {
-      const base = Math.round(line.qty * line.price);
-      const discount = Math.round((base * line.discountPct) / 100);
-      const taxable = base - discount;
-      const tax = lineTax(taxable, line.taxBp);
-      return {
-        subtotal: totals.subtotal + base,
-        discount: totals.discount + discount,
-        tax: totals.tax + tax,
-        total: totals.total + taxable + tax,
-      };
-    },
-    { subtotal: 0, discount: 0, tax: 0, total: 0 },
-  );
+let lineCounter = 0;
+function newLine(product?: ProductDto, fallbackBp = DEFAULT_TAX_BP): Line {
+  lineCounter += 1;
+  return {
+    key: `line-${lineCounter}`,
+    productId: product?.id ?? null,
+    description: product?.name ?? "",
+    quantity: "1",
+    unitPriceMinor: product?.priceMinor ?? "0",
+    taxRateBp: product?.taxRateBp ?? fallbackBp,
+    taxName: "VAT",
+  };
 }
 
 export default function NewSalePage() {
-  const [lines, setLines] = useState<Line[]>(initialLines);
-  const [customer, setCustomer] = useState(customers[2]);
-  const [customerOpen, setCustomerOpen] = useState(false);
-  const [productOpen, setProductOpen] = useState(false);
-  const [productQuery, setProductQuery] = useState("");
+  const router = useRouter();
+  const { business, loading } = useActiveBusiness();
+  const currency = business?.currency ?? "AED";
+
+  const [lines, setLines] = useState<Line[]>([]);
+  const [customers, setCustomers] = useState<CustomerDto[]>([]);
+  const [customerId, setCustomerId] = useState("");
+  const [issueDate, setIssueDate] = useState(new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [invoice, setInvoice] = useState<InvoiceDto | null>(null);
+
+  const [search, setSearch] = useState("");
+  const [results, setResults] = useState<ProductDto[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  const [customerSheet, setCustomerSheet] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerPhone, setNewCustomerPhone] = useState("");
+
   const [payOpen, setPayOpen] = useState(false);
-  const [method, setMethod] = useState<Method>("Cash");
-  const [paid, setPaid] = useState<number | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [methods, setMethods] = useState<PaymentMethodDto[]>([]);
+  const [methodId, setMethodId] = useState("");
+  const [amount, setAmount] = useState("");
 
-  const totals = useMemo(() => compute(lines), [lines]);
-  const paidAmount = paid ?? totals.total;
-  const balance = Math.max(0, totals.total - paidAmount);
+  useEffect(() => {
+    if (!business) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [customerBody, methodBody] = await Promise.all([
+          api<{ rows: CustomerDto[] }>(`/api/businesses/${business.id}/customers?limit=200`),
+          api<{ methods: PaymentMethodDto[] }>(`/api/businesses/${business.id}/payment-methods`),
+        ]);
+        if (cancelled) return;
+        setCustomers(customerBody.rows ?? []);
+        setMethods((methodBody.methods ?? []).filter((method) => method.active));
+        setMethodId((methodBody.methods ?? []).find((method) => method.active)?.id ?? "");
+      } catch {
+        /* the empty state still works */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [business]);
 
-  const updateLine = (id: string, patch: Partial<Line>) => {
-    setLines((current) => current.map((line) => (line.id === id ? { ...line, ...patch } : line)));
-  };
-
-  const addProduct = (product: Product) => {
-    const existing = lines.find((line) => line.sku === product.sku);
-    if (existing) {
-      updateLine(existing.id, { qty: existing.qty + 1 });
-      toast(`${product.name} quantity increased`);
-    } else {
-      setLines((current) => [
-        ...current,
-        {
-          id: `li-${product.id}-${Date.now()}`,
-          name: product.name,
-          sku: product.sku,
-          qty: 1,
-          price: product.price,
-          discountPct: 0,
-          taxBp: 500,
-        },
-      ]);
-      toast(`${product.name} added`);
+  // Product search follows the typed text; a scanned barcode is looked up on Enter.
+  useEffect(() => {
+    if (!business || search.trim().length < 2) {
+      setResults([]);
+      return;
     }
-    setProductOpen(false);
-    setProductQuery("");
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const body = await api<{ rows: ProductDto[] }>(
+          `/api/businesses/${business.id}/products?q=${encodeURIComponent(search.trim())}&limit=8`,
+        );
+        if (!cancelled) setResults(body.rows ?? []);
+      } catch {
+        if (!cancelled) setResults([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 220);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [business, search]);
+
+  const totals = useMemo(() => {
+    if (lines.length === 0) return null;
+    try {
+      return invoiceTotals(
+        currency,
+        lines.map((line) => ({
+          quantity: line.quantity,
+          unitPriceMinor: BigInt(line.unitPriceMinor || "0"),
+          taxRateBp: line.taxRateBp,
+          taxName: line.taxName,
+        })),
+      );
+    } catch {
+      return null;
+    }
+  }, [lines, currency]);
+
+  const addProduct = (product: ProductDto) => {
+    setLines((current) => {
+      const existing = current.find((line) => line.productId === product.id);
+      if (existing) {
+        const quantity = Number(existing.quantity) + 1;
+        return current.map((line) => (line.key === existing.key ? { ...line, quantity: String(quantity) } : line));
+      }
+      return [...current, newLine(product)];
+    });
+    setSearch("");
+    setResults([]);
+    toast(`${product.name} ${t("sales.new.addItem").toLowerCase()}`);
   };
 
-  const filteredProducts = products.filter((product) =>
-    `${product.name} ${product.sku}`.toLowerCase().includes(productQuery.toLowerCase()),
-  );
-
-  const reset = () => {
-    setLines(initialLines);
-    setSaved(false);
-    setPaid(null);
+  const updateLine = (key: string, patch: Partial<Line>) => {
+    setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   };
+
+  const save = async (finalize: boolean) => {
+    if (!business) return;
+    if (lines.length === 0) {
+      toast(t("sales.new.noLines"));
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        customerId: customerId || null,
+        issueDate,
+        dueDate: dueDate || null,
+        notes,
+        idempotencyKey: `web-sale-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        lines: lines.map((line) => ({
+          productId: line.productId,
+          description: line.description || "Item",
+          quantity: line.quantity,
+          unitPriceMinor: line.unitPriceMinor || "0",
+          taxRateBp: line.taxRateBp,
+          taxName: line.taxName,
+        })),
+      };
+      const created = await api<{ invoice: InvoiceDto }>(`/api/businesses/${business.id}/invoices`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      if (!finalize) {
+        toast(t("sales.new.draftSaved"));
+        router.push(`/sales/${created.invoice.id}`);
+        return;
+      }
+      const finalized = await api<{ invoice: InvoiceDto }>(
+        `/api/businesses/${business.id}/invoices/${created.invoice.id}/finalize`,
+        { method: "POST", body: JSON.stringify({ idempotencyKey: `web-finalize-${created.invoice.id}` }) },
+      );
+      setInvoice(finalized.invoice);
+      setAmount((Number(finalized.invoice.balanceMinor) / 100).toFixed(2));
+      toast(t("sales.new.finalized", { number: finalized.invoice.number ?? "" }));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const recordPayment = async () => {
+    if (!business || !invoice) return;
+    try {
+      const minor = parseMoney(amount, currency);
+      if (minor <= 0n) throw new Error(t("sales.new.amountReceived"));
+      await api(`/api/businesses/${business.id}/payments`, {
+        method: "POST",
+        body: JSON.stringify({
+          methodId,
+          amountMinor: minor.toString(),
+          customerId: invoice.customerId,
+          allocations: [
+            {
+              invoiceId: invoice.id,
+              amountMinor: (minor < BigInt(invoice.balanceMinor) ? minor : BigInt(invoice.balanceMinor)).toString(),
+            },
+          ],
+          idempotencyKey: `web-pay-${invoice.id}-${Date.now()}`,
+        }),
+      });
+      toast(t("sales.new.paymentSaved"));
+      router.push(`/sales/${invoice.id}`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const quickAddCustomer = async () => {
+    if (!business || newCustomerName.trim() === "") return;
+    try {
+      const body = await api<{ customer: CustomerDto }>(`/api/businesses/${business.id}/customers`, {
+        method: "POST",
+        body: JSON.stringify({ name: newCustomerName, phone: newCustomerPhone }),
+      });
+      setCustomers((current) => [...current, body.customer]);
+      setCustomerId(body.customer.id);
+      setCustomerSheet(false);
+      setNewCustomerName("");
+      setNewCustomerPhone("");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const money = (value: bigint) => formatMoney(value, currency);
 
   return (
     <>
-      <div className="mb-4 flex items-center gap-2 text-[12px] text-muted">
-        <Link href="/dashboard" className="inline-flex items-center gap-1 hover:text-ink">
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Dashboard
+      <div className="mb-4 text-[12px] text-muted">
+        <Link href="/sales" className="inline-flex items-center gap-1 hover:text-ink">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> {t("sales.title")}
         </Link>
-        <span aria-hidden>/</span>
-        <span>Sales</span>
       </div>
 
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="display text-[26px] font-semibold tracking-[-0.028em] text-ink lg:text-[30px]">New sale</h1>
-            <Badge tone={saved ? "good" : "neutral"} dot>
-              {saved ? "Saved" : "Draft"}
-            </Badge>
-          </div>
+          <h1 className="display text-[26px] font-semibold tracking-[-0.028em] text-ink">{t("sales.new.title")}</h1>
           <p className="mt-1 text-[12.5px] text-muted">
-            Invoice INV-2026-0147 · {saved ? "Posted to the ledger" : "Nothing is posted until you save"}
+            {invoice?.number ?? t("sales.status.draft")} · {currency}
           </p>
         </div>
-        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-          <Button icon={FileText} className="hidden sm:inline-flex">
-            Preview PDF
-          </Button>
-          <Button variant="ghost" onClick={() => toast("Draft saved. Pick it up from Sales → Drafts.")}>
-            Save draft
-          </Button>
-        </div>
+        {!invoice ? (
+          <div className="flex gap-2">
+            <Button onClick={() => save(false)} disabled={saving}>
+              {t("sales.new.saveDraft")}
+            </Button>
+            <Button variant="primary" icon={Check} onClick={() => save(true)} disabled={saving}>
+              {saving ? t("sales.new.saving") : t("sales.new.saveSend")}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
-      {saved ? (
+      {invoice ? (
         <div className="rise mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-[color-mix(in_oklab,var(--good)_28%,var(--line))] bg-[var(--good-soft)] px-4 py-3">
           <span className="grid h-7 w-7 place-items-center rounded-full bg-[var(--surface)] text-[var(--good)]">
             <Check className="h-4 w-4" aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] font-semibold text-ink" data-testid="invoice-saved">
-              Invoice INV-2026-0147 saved for {customer.name}
+            <p className="text-[12.5px] font-semibold text-ink">
+              {t("sales.new.finalized", { number: invoice.number ?? "" })} · {invoice.totalsLabel.total}
             </p>
-            <p className="text-[11.5px] text-ink-2">
-              {money(totals.total)} · {balance === 0 ? "paid in full" : `${money(balance)} on account`} · PDF ready
-            </p>
+            <p className="text-[11.5px] text-ink-2">{t("sales.detail.balance")}: {invoice.totalsLabel.balance}</p>
           </div>
           <div className="flex gap-2">
-            <Button size="sm" icon={Share2} onClick={() => toast("Share link copied to clipboard")}>
-              Share
+            <Button size="sm" onClick={() => setPayOpen(true)}>
+              {t("sales.new.takePayment")}
             </Button>
-            <Button size="sm" icon={Printer} onClick={() => toast("Print view opened")}>
-              Print
-            </Button>
-            <Button size="sm" variant="primary" onClick={reset}>
-              New sale
+            <Button size="sm" variant="primary" onClick={() => router.push(`/sales/${invoice.id}`)}>
+              {t("sales.col.number")}
             </Button>
           </div>
         </div>
@@ -186,434 +292,277 @@ export default function NewSalePage() {
         <div className="space-y-4">
           <Card>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="relative">
-                <span className="label">Customer</span>
-                <button
-                  onClick={() => setCustomerOpen((open) => !open)}
-                  className="flex h-[38px] w-full items-center gap-2 rounded-[10px] border border-line bg-[var(--surface)] px-2.5 text-start transition-colors hover:border-[var(--line-strong)]"
-                  aria-expanded={customerOpen}
-                  aria-haspopup="listbox"
-                >
-                  <span className="avatar avatar-accent h-6 w-6 text-[10px]">{customer.initials}</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{customer.name}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden />
-                </button>
-                {customerOpen ? (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setCustomerOpen(false)} />
-                    <div
-                      className="absolute inset-x-0 top-[calc(100%+6px)] z-50 overflow-hidden rounded-[12px] border border-line bg-[var(--surface)] p-1 shadow-[var(--shadow-3)]"
-                      role="listbox"
-                    >
-                      {customers.map((option) => (
-                        <button
-                          key={option.id}
-                          role="option"
-                          aria-selected={option.id === customer.id}
-                          onClick={() => {
-                            setCustomer(option);
-                            setCustomerOpen(false);
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-[8px] px-2 py-2 text-start hover:bg-[var(--surface-2)]"
-                        >
-                          <span className="avatar h-6 w-6 text-[10px]">{option.initials}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[12.5px] text-ink">{option.name}</span>
-                            <span className="block text-[10.5px] text-muted">{option.phone}</span>
-                          </span>
-                          {option.id === customer.id ? <Check className="h-3.5 w-3.5 text-[var(--accent)]" /> : null}
-                        </button>
-                      ))}
-                      <button
-                        onClick={() => {
-                          setCustomerOpen(false);
-                          toast("Quick-add customer opens without losing this invoice");
-                        }}
-                        className="mt-1 flex w-full items-center gap-2 rounded-[8px] border-t border-line px-2 py-2 text-[12px] font-medium text-[var(--accent-soft-ink)]"
-                      >
-                        <UserPlus className="h-3.5 w-3.5" aria-hidden /> Add a new customer
-                      </button>
-                    </div>
-                  </>
-                ) : null}
-              </div>
-
-              <Field label="Payment terms">
-                <Segmented
-                  options={[
-                    { value: "due", label: "Due now" },
-                    { value: "net15", label: "Net 15" },
-                    { value: "net30", label: "Net 30" },
-                  ]}
-                  value="due"
-                  onChange={() => toast("Due date updated")}
-                />
+              <Field label={t("sales.new.customer")} htmlFor="customer">
+                <div className="flex gap-2">
+                  <select
+                    id="customer"
+                    className="input select"
+                    value={customerId}
+                    onChange={(event) => setCustomerId(event.target.value)}
+                  >
+                    <option value="">{t("sales.new.walkIn")}</option>
+                    {customers.map((customer) => (
+                      <option key={customer.id} value={customer.id}>
+                        {customer.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setCustomerSheet(true)}
+                    className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-[10px] border border-line bg-[var(--surface)] text-ink-2 hover:border-[var(--line-strong)]"
+                    aria-label={t("sales.new.addCustomer")}
+                  >
+                    <UserPlus className="h-4 w-4" aria-hidden />
+                  </button>
+                </div>
               </Field>
-
-              <Field label="Invoice date" htmlFor="invoice-date" hint="Business time zone · Asia/Dubai">
-                <Input id="invoice-date" defaultValue="1 Dec 2026" readOnly />
+              <Field label={t("sales.new.issueDate")} htmlFor="issue-date">
+                <Input id="issue-date" type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
               </Field>
-              <Field label="Due date" htmlFor="due-date" hint="Due on receipt">
-                <Input id="due-date" defaultValue="1 Dec 2026" readOnly />
+              <Field label={t("sales.new.dueDate")} htmlFor="due-date">
+                <Input id="due-date" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
               </Field>
             </div>
           </Card>
 
-          <Card pad={false} className="overflow-hidden">
-            <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-4">
-              <div>
-                <h2 className="text-[13.5px] font-semibold text-ink">Items</h2>
-                <p className="text-[11.5px] text-muted">{lines.length} lines · VAT 5% applied per line</p>
+          <Card pad={false}>
+            <div className="border-b border-line p-3">
+              <label className="label" htmlFor="product-search">
+                {t("sales.new.addItem")}
+              </label>
+              <div className="relative">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
+                <Input
+                  id="product-search"
+                  value={search}
+                  className="ps-9"
+                  placeholder={t("sales.new.searchItem")}
+                  autoComplete="off"
+                  onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && results[0]) {
+                      event.preventDefault();
+                      addProduct(results[0]);
+                    }
+                  }}
+                />
               </div>
-              <Button size="sm" icon={Plus} onClick={() => setProductOpen(true)}>
-                Add item
-              </Button>
+              {searching ? <p className="mt-1 text-[11px] text-muted">{t("detail.loading")}</p> : null}
+              {results.length > 0 ? (
+                <div className="mt-2 max-h-[220px] overflow-y-auto rounded-[10px] border border-line">
+                  {results.map((product) => (
+                    <button
+                      key={product.id}
+                      type="button"
+                      onClick={() => addProduct(product)}
+                      className="flex w-full items-center justify-between gap-3 border-b border-line px-3 py-2 text-start last:border-b-0 hover:bg-[var(--surface-2)]"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12.5px] font-medium text-ink">{product.name}</span>
+                        <span className="block text-[10.5px] text-muted">{product.sku || "—"}</span>
+                      </span>
+                      <span className="tnum text-[12px] text-ink">{money(BigInt(product.priceMinor))}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
-            <div className="hidden sm:block">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th className="num w-[92px]">Qty</th>
-                    <th className="num">Price</th>
-                    <th className="num w-[72px]">Disc</th>
-                    <th className="num">VAT</th>
-                    <th className="num">Amount</th>
-                    <th className="w-8" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((line) => {
-                    const base = Math.round(line.qty * line.price);
-                    const discount = Math.round((base * line.discountPct) / 100);
-                    const taxable = base - discount;
-                    const tax = lineTax(taxable, line.taxBp);
-                    return (
-                      <tr key={line.id}>
-                        <td>
-                          <div className="strong text-[12.5px]">{line.name}</div>
-                          <div className="text-[10.5px] text-muted">{line.sku}</div>
-                        </td>
-                        <td className="num">
-                          <div className="inline-flex items-center rounded-[7px] border border-line">
+            {lines.length === 0 ? (
+              <p className="p-6 text-center text-[12.5px] text-muted">{t("sales.new.noLines")}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>{t("sales.new.description")}</th>
+                      <th className="w-[90px]">{t("sales.new.quantity")}</th>
+                      <th className="num">{t("sales.new.price")}</th>
+                      <th className="num">{t("sales.new.taxLabel")}</th>
+                      <th className="num">{t("sales.new.amount")}</th>
+                      <th className="w-8" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lines.map((line, index) => {
+                      const lineTotal = totals?.lines[index];
+                      return (
+                        <tr key={line.key}>
+                          <td>
+                            <Input
+                              value={line.description}
+                              aria-label={t("sales.new.description")}
+                              onChange={(event) => updateLine(line.key, { description: event.target.value })}
+                              className="h-8"
+                            />
+                          </td>
+                          <td>
+                            <Input
+                              value={line.quantity}
+                              inputMode="decimal"
+                              aria-label={t("sales.new.quantity")}
+                              onChange={(event) => updateLine(line.key, { quantity: event.target.value })}
+                              className="h-8 tnum"
+                            />
+                          </td>
+                          <td>
+                            <Input
+                              value={(Number(line.unitPriceMinor) / 100).toString()}
+                              inputMode="decimal"
+                              aria-label={t("sales.new.price")}
+                              onChange={(event) => {
+                                try {
+                                  updateLine(line.key, { unitPriceMinor: parseMoney(event.target.value, currency).toString() });
+                                } catch {
+                                  updateLine(line.key, { unitPriceMinor: "0" });
+                                }
+                              }}
+                              className="h-8 tnum text-end"
+                            />
+                          </td>
+                          <td className="num text-muted">{(line.taxRateBp / 100).toFixed(line.taxRateBp % 100 === 0 ? 0 : 2)}%</td>
+                          <td className="num tnum">{lineTotal ? money(lineTotal.totalMinor) : "—"}</td>
+                          <td>
                             <button
-                              className="grid h-7 w-6 place-items-center text-muted hover:text-ink"
-                              onClick={() => updateLine(line.id, { qty: Math.max(1, line.qty - 1) })}
-                              aria-label={`Decrease ${line.name} quantity`}
+                              type="button"
+                              className="icon-btn h-7 w-7 text-muted hover:text-[var(--bad)]"
+                              aria-label={`${t("sales.new.remove")} ${line.description}`}
+                              onClick={() => setLines((current) => current.filter((entry) => entry.key !== line.key))}
                             >
-                              <Minus className="h-3 w-3" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden />
                             </button>
-                            <span className="tnum w-7 text-center text-[12px] text-ink">{line.qty}</span>
-                            <button
-                              className="grid h-7 w-6 place-items-center text-muted hover:text-ink"
-                              onClick={() => updateLine(line.id, { qty: line.qty + 1 })}
-                              aria-label={`Increase ${line.name} quantity`}
-                            >
-                              <Plus className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </td>
-                        <td className="num tnum">{money(line.price)}</td>
-                        <td className="num">
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            value={line.discountPct}
-                            onChange={(event) =>
-                              updateLine(line.id, {
-                                discountPct: Math.min(100, Math.max(0, Number(event.target.value) || 0)),
-                              })
-                            }
-                            className="tnum h-7 w-12 rounded-[6px] border border-transparent bg-transparent px-1 text-end text-[12px] text-ink hover:border-line focus:border-[var(--accent)] focus:bg-[var(--surface)]"
-                            aria-label={`${line.name} discount percent`}
-                          />
-                        </td>
-                        <td className="num tnum text-muted">{money(tax)}</td>
-                        <td className="num tnum font-medium">{money(taxable + tax)}</td>
-                        <td>
-                          <button
-                            className="icon-btn h-7 w-7 text-muted hover:text-[var(--bad)]"
-                            onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}
-                            aria-label={`Remove ${line.name}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="sm:hidden">
-              {lines.map((line) => {
-                const base = Math.round(line.qty * line.price);
-                const discount = Math.round((base * line.discountPct) / 100);
-                const taxable = base - discount;
-                const tax = lineTax(taxable, line.taxBp);
-                return (
-                  <div key={line.id} className="border-t border-line px-4 py-3 first:border-t-0">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[12.5px] font-medium text-ink">{line.name}</div>
-                        <div className="text-[10.5px] text-muted">
-                          {line.sku} · VAT 5%{line.discountPct > 0 ? ` · ${line.discountPct}% off` : ""}
-                        </div>
-                      </div>
-                      <div className="tnum shrink-0 text-[12.5px] font-semibold text-ink">{money(taxable + tax)}</div>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between">
-                      <div className="inline-flex items-center rounded-[7px] border border-line">
-                        <button
-                          className="grid h-7 w-7 place-items-center text-muted"
-                          onClick={() => updateLine(line.id, { qty: Math.max(1, line.qty - 1) })}
-                          aria-label={`Decrease ${line.name} quantity`}
-                        >
-                          <Minus className="h-3 w-3" />
-                        </button>
-                        <span className="tnum w-7 text-center text-[12px]">{line.qty}</span>
-                        <button
-                          className="grid h-7 w-7 place-items-center text-muted"
-                          onClick={() => updateLine(line.id, { qty: line.qty + 1 })}
-                          aria-label={`Increase ${line.name} quantity`}
-                        >
-                          <Plus className="h-3 w-3" />
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="tnum text-[11.5px] text-muted">{money(line.price)} each</span>
-                        <button
-                          className="icon-btn h-7 w-7 text-muted hover:text-[var(--bad)]"
-                          onClick={() => setLines((current) => current.filter((entry) => entry.id !== line.id))}
-                          aria-label={`Remove ${line.name}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="border-t border-line p-3">
-              <button
-                onClick={() => setProductOpen(true)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-[9px] border border-dashed border-[var(--line-strong)] py-2 text-[12px] font-medium text-muted transition-colors hover:border-[var(--accent)] hover:text-[var(--accent-soft-ink)]"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden /> Add another item
-              </button>
+              <Button size="sm" icon={Plus} onClick={() => setLines((current) => [...current, newLine()])}>
+                {t("sales.new.addItem")}
+              </Button>
             </div>
           </Card>
 
           <Card>
-            <Field label="Note on the invoice" htmlFor="note">
-              <input
+            <Field label={t("sales.new.note")} htmlFor="note">
+              <textarea
                 id="note"
                 className="input textarea"
-                placeholder="Delivery on Thursday, thank you."
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                rows={3}
               />
             </Field>
           </Card>
         </div>
 
         <div className="lg:sticky lg:top-[74px] lg:self-start">
-          <Card className="lg:shadow-[var(--shadow-2)]">
-            <h2 className="text-[13.5px] font-semibold text-ink">Summary</h2>
-            <p className="mt-0.5 text-[11.5px] text-muted">INV-2026-0147 · AED</p>
-
-            <dl className="mt-4 space-y-2.5 border-b border-line pb-4 text-[12.5px]">
+          <Card>
+            <h2 className="text-[13.5px] font-semibold text-ink">{t("sales.new.total")}</h2>
+            <dl className="mt-3 space-y-2 border-b border-line pb-3 text-[12.5px]">
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Subtotal</dt>
-                <dd className="tnum text-ink">{money(totals.subtotal)}</dd>
+                <dt className="text-muted">{t("sales.new.subtotal")}</dt>
+                <dd className="tnum text-ink">{totals ? money(totals.subtotalMinor) : "—"}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">Line discounts</dt>
-                <dd className="tnum text-ink">−{money(totals.discount)}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">VAT 5%</dt>
-                <dd className="tnum text-ink">{money(totals.tax)}</dd>
-              </div>
+              {totals && totals.discountMinor > 0n ? (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted">{t("sales.new.discount")}</dt>
+                  <dd className="tnum text-ink">−{money(totals.discountMinor)}</dd>
+                </div>
+              ) : null}
+              {totals?.taxes.map((tax) => (
+                <div key={`${tax.rateBp}-${tax.name}`} className="flex justify-between gap-3">
+                  <dt className="text-muted">
+                    {tax.name || t("sales.new.taxLabel")} {(tax.rateBp / 100).toFixed(tax.rateBp % 100 === 0 ? 0 : 2)}%
+                  </dt>
+                  <dd className="tnum text-ink">{money(tax.taxMinor)}</dd>
+                </div>
+              ))}
             </dl>
-
-            <div className="flex items-baseline justify-between py-4">
-              <span className="text-[12.5px] font-medium text-ink">Total</span>
-              <span className="tnum text-[24px] font-semibold tracking-[-0.03em] text-ink" data-testid="invoice-total">
-                {money(totals.total)}
+            <div className="flex items-baseline justify-between py-3">
+              <span className="text-[12.5px] font-medium text-ink">{t("sales.new.total")}</span>
+              <span className="tnum text-[22px] font-semibold tracking-[-0.03em] text-ink">
+                {totals ? money(totals.totalMinor) : "—"}
               </span>
             </div>
-
-            <div className="space-y-2.5 rounded-[11px] bg-[var(--surface-2)] p-3 text-[12px]">
-              <div className="flex justify-between gap-3">
-                <span className="text-muted">Paid now</span>
-                <span className="tnum font-medium text-ink">{money(paidAmount)}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-muted">Balance</span>
-                <span className="tnum font-medium text-ink">{money(balance)}</span>
-              </div>
-              {balance > 0 ? <Badge tone="warn">Goes to the udhaar ledger</Badge> : <Badge tone="good">Paid in full</Badge>}
-            </div>
-
-            <div className="mt-4 space-y-2">
-              <Button
-                variant="primary"
-                size="lg"
-                block
-                icon={Check}
-                onClick={() => {
-                  setSaved(true);
-                  toast("Invoice saved · ledger posted", { actionLabel: "Undo" });
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              >
-                Save & send
+            <p className="text-[10.5px] leading-relaxed text-muted">
+              {t("sales.new.saveSend")} · {currency}
+            </p>
+            <div className="mt-3 space-y-2">
+              <Button block variant="primary" icon={Check} onClick={() => save(true)} disabled={saving || Boolean(invoice)}>
+                {saving ? t("sales.new.saving") : t("sales.new.saveSend")}
               </Button>
-              <Button block onClick={() => setPayOpen(true)}>
-                Take a payment
+              <Button block onClick={() => save(false)} disabled={saving || Boolean(invoice)}>
+                {t("sales.new.saveDraft")}
               </Button>
-              <p className="pt-1 text-center text-[10.5px] leading-relaxed text-muted">
-                Saving posts a balanced journal entry. A posted invoice can be voided, never edited.
-              </p>
             </div>
           </Card>
-
-
         </div>
       </div>
 
-      <div
-        data-mobile-actionbar
-        className="fixed inset-x-0 bottom-[60px] z-30 border-t border-line bg-[color-mix(in_oklab,var(--surface)_92%,transparent)] px-4 py-2.5 backdrop-blur lg:hidden"
-      >
-        <div className="mx-auto flex max-w-md items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="text-[10px] uppercase tracking-[0.06em] text-muted">Total</div>
-            <div className="tnum text-[17px] font-semibold text-ink">{money(totals.total)}</div>
+      <Sheet
+        open={customerSheet}
+        onClose={() => setCustomerSheet(false)}
+        title={t("sales.new.addCustomer")}
+        footer={
+          <div className="flex gap-2">
+            <Button block onClick={() => setCustomerSheet(false)}>
+              {t("detail.back")}
+            </Button>
+            <Button block variant="primary" onClick={quickAddCustomer}>
+              {t("sales.new.addCustomer")}
+            </Button>
           </div>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setSaved(true);
-              toast("Invoice saved · ledger posted");
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-          >
-            Save & send
-          </Button>
+        }
+      >
+        <div className="space-y-3">
+          <Field label={t("quickAdd.customerName")} htmlFor="quick-name">
+            <Input id="quick-name" value={newCustomerName} onChange={(event) => setNewCustomerName(event.target.value)} autoFocus />
+          </Field>
+          <Field label={t("quickAdd.phone")} htmlFor="quick-phone">
+            <Input id="quick-phone" type="tel" value={newCustomerPhone} onChange={(event) => setNewCustomerPhone(event.target.value)} />
+          </Field>
         </div>
-      </div>
-
-      <Sheet open={productOpen} onClose={() => setProductOpen(false)} title="Add an item" description="Search your catalog or add something new">
-        <div className="relative mb-3">
-          <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" aria-hidden />
-          <input
-            value={productQuery}
-            onChange={(event) => setProductQuery(event.target.value)}
-            className="input ps-9"
-            placeholder="Product name or SKU"
-            autoFocus
-          />
-        </div>
-        <div className="max-h-[46vh] space-y-1 overflow-y-auto">
-          {filteredProducts.map((product) => (
-            <button
-              key={product.id}
-              onClick={() => addProduct(product)}
-              className="flex w-full items-center gap-3 rounded-[9px] px-2 py-2 text-start transition-colors hover:bg-[var(--surface-2)]"
-            >
-              <span className="grid h-8 w-8 place-items-center rounded-[8px] bg-[var(--surface-2)] text-muted">
-                <span className="text-[10px] font-semibold uppercase">{product.category.slice(0, 2)}</span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12.5px] font-medium text-ink">{product.name}</span>
-                <span className="block text-[10.5px] text-muted">
-                  {product.sku} · {product.stock} {product.unit} on hand
-                </span>
-              </span>
-              <span className="tnum text-[12px] font-medium text-ink">{money(product.price)}</span>
-            </button>
-          ))}
-          {filteredProducts.length === 0 ? (
-            <div className="px-3 py-8 text-center text-[12px] text-muted">
-              No product matches. Add it to the catalog first.
-            </div>
-          ) : null}
-        </div>
-        <button
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-[9px] border border-dashed border-[var(--line-strong)] py-2.5 text-[12px] font-medium text-muted"
-          onClick={() => toast("New product form opens here, keeping this invoice intact")}
-        >
-          <Plus className="h-3.5 w-3.5" aria-hidden /> Create a new product
-        </button>
       </Sheet>
 
       <Sheet
         open={payOpen}
         onClose={() => setPayOpen(false)}
-        title="Take a payment"
-        description={`Invoice INV-2026-0147 · ${customer.name}`}
+        title={t("sales.new.takePayment")}
+        description={invoice ? `${invoice.number ?? ""} · ${invoice.totalsLabel.balance}` : undefined}
         footer={
           <div className="flex gap-2">
             <Button block onClick={() => setPayOpen(false)}>
-              Cancel
+              {t("detail.back")}
             </Button>
-            <Button
-              variant="primary"
-              block
-              onClick={() => {
-                setPaid(totals.total);
-                setPayOpen(false);
-                toast(`${money(totals.total)} recorded as ${method.toLowerCase()}`);
-              }}
-            >
-              Record payment
+            <Button block variant="primary" onClick={recordPayment}>
+              {t("sales.new.recordPayment")}
             </Button>
           </div>
         }
       >
-        <div className="mb-4 flex items-baseline justify-between">
-          <span className="text-[12.5px] text-muted">Amount due</span>
-          <span className="tnum text-[22px] font-semibold tracking-[-0.03em] text-ink">{money(totals.total)}</span>
-        </div>
-        <Field label="Payment method">
-          <div className="flex flex-wrap gap-2">
-            {(["Cash", "Card", "Bank transfer", "On account"] as Method[]).map((option) => (
-              <button
-                key={option}
-                onClick={() => setMethod(option)}
-                className={`rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
-                  method === option
-                    ? "border-transparent bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "border-line bg-[var(--surface)] text-ink-2 hover:border-[var(--line-strong)]"
-                }`}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        </Field>
-        <div className="mt-4">
-          <Field label="Amount received" hint="Leave the full amount to settle this invoice">
-            <Input
-              type="number"
-              defaultValue={(totals.total / 100).toFixed(2)}
-              className="input-lg tnum"
-              onChange={(event) => setPaid(Math.round((Number(event.target.value) || 0) * 100))}
-            />
+        <div className="space-y-3">
+          <Field label={t("sales.new.paymentMethod")} htmlFor="pay-method">
+            <select id="pay-method" className="input select" value={methodId} onChange={(event) => setMethodId(event.target.value)}>
+              {methods.map((method) => (
+                <option key={method.id} value={method.id}>
+                  {method.name}
+                </option>
+              ))}
+            </select>
           </Field>
+          <Field label={t("sales.new.amountReceived")} htmlFor="pay-amount">
+            <Input id="pay-amount" inputMode="decimal" className="tnum" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          </Field>
+          <p className="text-[11px] text-muted">{t("sales.new.paymentSaved")}</p>
         </div>
-        <button
-          className="mt-3 text-[11.5px] font-semibold text-[var(--accent-soft-ink)]"
-          onClick={() => setPaid(totals.total)}
-        >
-          Mark fully paid
-        </button>
       </Sheet>
+
+      {loading ? <Badge tone="neutral">{t("detail.loading")}</Badge> : null}
     </>
   );
 }
