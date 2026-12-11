@@ -154,6 +154,7 @@ type InvoiceRow = {
   public_token_hash: string | null;
   public_token_created_at: string | Date | null;
   public_token_revoked_at: string | Date | null;
+  public_token_expires_at: string | Date | null;
   is_sample: boolean;
   created_at: string | Date;
 };
@@ -527,7 +528,7 @@ export type InvoiceDetail = {
   finalizedAt: string | null;
   voided: boolean;
   journalEntryId: string | null;
-  publicLink: { active: boolean; createdAt: string | null } | null;
+  publicLink: { active: boolean; createdAt: string | null; expiresAt: string | null } | null;
   totalsLabel: { total: string; balance: string; net: string; tax: string };
   taxes: { rateBp: number; name: string; netMinor: string; taxMinor: string }[];
   lines: {
@@ -645,7 +646,14 @@ export async function getInvoiceInTx(tx: Tx, context: PermissionContext, invoice
     publicLink:
       invoice.public_token_hash === null
         ? null
-        : { active: invoice.public_token_revoked_at === null, createdAt: isoDate(invoice.public_token_created_at) },
+        : {
+            active: publicLinkActive({
+              revokedAt: invoice.public_token_revoked_at,
+              expiresAt: invoice.public_token_expires_at,
+            }),
+            createdAt: isoDate(invoice.public_token_created_at),
+            expiresAt: isoDate(invoice.public_token_expires_at),
+          },
     totalsLabel: {
       total: formatMoney(totalMinor, currency),
       balance: formatMoney(balance, currency),
@@ -726,13 +734,38 @@ export async function listInvoices(
 
 /* ------------------------------------------------------------ public link */
 
+/**
+ * Whether a public link still opens. Revocation is permanent; expiry is optional.
+ * Pure so the rule can be tested without writing to a finalized invoice (the
+ * database refuses edits to it, by design).
+ */
+export function publicLinkActive(
+  link: { revokedAt: string | Date | null; expiresAt: string | Date | null },
+  now = Date.now(),
+): boolean {
+  if (link.revokedAt !== null) return false;
+  if (link.expiresAt === null) return true;
+  return new Date(link.expiresAt).getTime() > now;
+}
+
+/** Days a new public link stays valid. NULL means it lives until revoked. */
+function expiryFrom(expiresInDays: number | null | undefined): string | null {
+  if (expiresInDays === null || expiresInDays === undefined) return null;
+  if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365) {
+    throw new ValidationError("The link can expire in 1 to 365 days");
+  }
+  return new Date(Date.now() + expiresInDays * 86_400_000).toISOString();
+}
+
 export async function createPublicLink(
   db: Db,
   context: PermissionContext,
   invoiceId: string,
-): Promise<{ token: string; path: string }> {
+  expiresInDays?: number | null,
+): Promise<{ token: string; path: string; expiresAt: string | null }> {
   const token = randomToken();
   const hash = tokenHash(token);
+  const expiresAt = expiryFrom(expiresInDays);
   await withTenant(db, context, async (tx) => {
     const rows = await tx.query<{ finalized_at: string | Date | null }>(
       `select finalized_at from invoices where business_id = $1 and id = $2 for update`,
@@ -741,9 +774,10 @@ export async function createPublicLink(
     if (!rows[0]) throw new NotFoundError("Invoice not found");
     if (rows[0].finalized_at === null) throw new ConflictError("Finalize the invoice before you share it");
     await tx.query(
-      `update invoices set public_token_hash = $3, public_token_created_at = now(), public_token_revoked_at = null
+      `update invoices set public_token_hash = $3, public_token_created_at = now(),
+              public_token_revoked_at = null, public_token_expires_at = $4
         where business_id = $1 and id = $2`,
-      [context.businessId, invoiceId, hash],
+      [context.businessId, invoiceId, hash, expiresAt],
     );
     await recordAudit(tx, {
       businessId: context.businessId,
@@ -751,10 +785,10 @@ export async function createPublicLink(
       action: "invoice.share",
       entity: "invoice",
       entityId: invoiceId,
-      after: { publicLink: "created" },
+      after: { publicLink: "created", expiresAt },
     });
   });
-  return { token, path: `/i/${token}` };
+  return { token, path: `/i/${token}`, expiresAt };
 }
 
 export async function revokePublicLink(db: Db, context: PermissionContext, invoiceId: string): Promise<void> {
@@ -822,6 +856,11 @@ export async function publicInvoice(db: Db, token: string): Promise<PublicInvoic
     );
     const invoice = rows[0];
     if (!invoice) throw new NotFoundError("This link is not valid");
+    if (
+      !publicLinkActive({ revokedAt: invoice.public_token_revoked_at, expiresAt: invoice.public_token_expires_at })
+    ) {
+      throw new NotFoundError("This link is not valid");
+    }
 
     const businesses = await tx.query<Record<string, string | Record<string, unknown>>>(
       `select name, tax_number, address, country, invoice_terms, invoice_footer, invoice_template, timezone
@@ -937,10 +976,12 @@ export async function emailInvoice(
   context: PermissionContext,
   invoiceId: string,
   to?: string,
-): Promise<{ to: string; path: string }> {
+  expiresInDays?: number | null,
+): Promise<{ to: string; path: string; expiresAt: string | null }> {
   const token = randomToken();
   const hash = tokenHash(token);
   const path = `/i/${token}`;
+  const expiresAt = expiryFrom(expiresInDays);
 
   await withTenant(db, context, async (tx) => {
     const rows = await tx.query<{ finalized_at: string | Date | null; number: string | null; customer_id: string | null; total_minor: string; currency: string }>(
@@ -961,9 +1002,10 @@ export async function emailInvoice(
     if (!recipient) throw new ValidationError("The customer has no email address; add one or send the link yourself");
 
     await tx.query(
-      `update invoices set public_token_hash = $3, public_token_created_at = now(), public_token_revoked_at = null
+      `update invoices set public_token_hash = $3, public_token_created_at = now(),
+              public_token_revoked_at = null, public_token_expires_at = $4
         where business_id = $1 and id = $2`,
-      [context.businessId, invoiceId, hash],
+      [context.businessId, invoiceId, hash, expiresAt],
     );
 
     await enqueue(tx, {
@@ -985,11 +1027,11 @@ export async function emailInvoice(
       action: "invoice.email",
       entity: "invoice",
       entityId: invoiceId,
-      after: { to: recipient, publicLink: "created" },
+      after: { to: recipient, publicLink: "created", expiresAt },
     });
   });
 
-  return { to: to?.trim() ?? "", path };
+  return { to: to?.trim() ?? "", path, expiresAt };
 }
 
 /* ------------------------------------------------------------- utilities */

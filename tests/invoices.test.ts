@@ -4,7 +4,8 @@ import { formatMoney, parseMoney } from "../src/domain/money";
 import { createCreditNote } from "../src/server/credit-notes";
 import { creditNotePdf, invoicePdf, publicInvoicePdf } from "../src/server/documents";
 import { withTenant, type Db } from "../src/server/db";
-import { ConflictError, NotFoundError } from "../src/server/errors";
+import { ConflictError, NotFoundError, ValidationError } from "../src/server/errors";
+import { publicRateLimit, publicTokenKey, resetPublicRateLimit } from "../src/server/public-rate-limit";
 import {
   createDraft,
   createPublicLink,
@@ -12,6 +13,7 @@ import {
   getInvoice,
   listInvoices,
   publicInvoice,
+  publicLinkActive,
   revokePublicLink,
   updateDraft,
 } from "../src/server/invoices";
@@ -395,6 +397,79 @@ describe("tenant isolation and public links", () => {
 
     await revokePublicLink(db, ctx, invoice.id);
     await expect(publicInvoice(db, link.token)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("a public link exposes only its own invoice and no business-wide data", async () => {
+    const { db, ctx, customerId } = await setup("Scoped Co");
+    const first = await finalizeInvoice(db, ctx, (await createDraft(db, ctx, { customerId, lines: [line()] })).id);
+
+    // A second invoice for another customer in the same business.
+    const otherCustomer = await withTenant(db, ctx, async (tx) => {
+      const rows = await tx.query<{ id: string }>(
+        `insert into customers (business_id, name) values ($1, 'Other Customer Ltd') returning id`,
+        [ctx.businessId],
+      );
+      return rows[0]!.id;
+    });
+    const second = await finalizeInvoice(
+      db,
+      ctx,
+      (await createDraft(db, ctx, { customerId: otherCustomer, lines: [line({ unitPriceMinor: 77700n })] })).id,
+    );
+
+    const link = await createPublicLink(db, ctx, first.id);
+    const shared = await publicInvoice(db, link.token);
+    const payload = JSON.stringify(shared);
+
+    expect(shared.number).toBe(first.number);
+    expect(payload).not.toContain(second.number!);
+    expect(payload).not.toContain("Other Customer Ltd");
+    expect(payload).not.toContain("77700");
+
+    // The shape is one document: lines and tax buckets, no collections.
+    const keys = Object.keys(shared).sort();
+    expect(keys).not.toContain("invoices");
+    expect(keys).not.toContain("customers");
+    expect(keys).not.toContain("journal");
+    expect(keys).not.toContain("payments");
+    expect(shared.lines.every((entry) => entry.productId === null || typeof entry.productId === "string")).toBe(true);
+  });
+
+  test("a public link can expire, and an expired link stops", async () => {
+    const { db, ctx, customerId } = await setup("Expiring Co");
+    const invoice = await finalizeInvoice(db, ctx, (await createDraft(db, ctx, { customerId, lines: [line()] })).id);
+
+    const link = await createPublicLink(db, ctx, invoice.id, 7);
+    expect(link.expiresAt).toBeString();
+    const expiresInDays = (new Date(link.expiresAt!).getTime() - Date.now()) / 86_400_000;
+    expect(expiresInDays).toBeGreaterThan(6.9);
+    expect(expiresInDays).toBeLessThan(7.1);
+    await expect(publicInvoice(db, link.token)).resolves.toMatchObject({ number: invoice.number });
+
+    // The database refuses edits to a finalized invoice, so the rule is tested
+    // directly: revoked, expired, and open.
+    expect(publicLinkActive({ revokedAt: null, expiresAt: link.expiresAt })).toBe(true);
+    expect(publicLinkActive({ revokedAt: null, expiresAt: new Date(Date.now() - 1000).toISOString() })).toBe(false);
+    expect(publicLinkActive({ revokedAt: new Date().toISOString(), expiresAt: null })).toBe(false);
+    expect(publicLinkActive({ revokedAt: null, expiresAt: null })).toBe(true);
+
+    await expect(createPublicLink(db, ctx, invoice.id, 0)).rejects.toBeInstanceOf(ValidationError);
+    await expect(createPublicLink(db, ctx, invoice.id, 400)).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test("the public token route is rate limited per token", () => {
+    resetPublicRateLimit();
+    const key = publicTokenKey("a-token-that-is-long-enough-1234567890");
+    expect(publicRateLimit(key, 3, 60)).toEqual({ ok: true });
+    expect(publicRateLimit(key, 3, 60).ok).toBe(true);
+    expect(publicRateLimit(key, 3, 60).ok).toBe(true);
+    const denied = publicRateLimit(key, 3, 60);
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) expect(denied.retryAfterSeconds).toBeGreaterThan(0);
+
+    // A different token has its own budget.
+    expect(publicRateLimit(publicTokenKey("another-token-that-is-long-enough-0987654321"), 3, 60).ok).toBe(true);
+    resetPublicRateLimit();
   });
 
   test("a PDF is produced for A4 and for the narrow receipt", async () => {

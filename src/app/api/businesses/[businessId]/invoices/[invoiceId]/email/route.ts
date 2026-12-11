@@ -11,7 +11,9 @@ export async function POST(request: Request, { params }: Params) {
     const { businessId, invoiceId } = await params;
     const context = await requireBusiness(db, request, businessId, "invoices.share");
     const body = await readJson(request);
-    const sent = await emailInvoice(db, context, invoiceId, optionalString(body, "to"));
+    const days = body.expiresInDays;
+    const expiresInDays = typeof days === "number" ? days : days === null ? null : undefined;
+    const sent = await emailInvoice(db, context, invoiceId, optionalString(body, "to"), expiresInDays);
     return json({ queued: true, ...sent }, 202);
   } catch (error) {
     return errorResponse(error);

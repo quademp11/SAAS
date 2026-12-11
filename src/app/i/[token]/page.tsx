@@ -4,6 +4,7 @@ import { PrintButton } from "@/components/print-button";
 import { formatMoney } from "@/domain/money";
 import { database } from "@/server/database";
 import { publicInvoice, type PublicInvoice } from "@/server/invoices";
+import { publicRateLimit, publicTokenKey } from "@/server/public-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,9 @@ function statusLabel(status: PublicInvoice["status"]): string {
 
 export default async function SharedInvoicePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  // A link that is being hammered stops answering rather than costing a query
+  // each time.
+  if (!publicRateLimit(publicTokenKey(token)).ok) notFound();
   let invoice: PublicInvoice;
   try {
     invoice = await publicInvoice(database(), token);
