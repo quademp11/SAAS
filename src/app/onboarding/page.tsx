@@ -539,6 +539,14 @@ export default function OnboardingPage() {
                     </select>
                   </Field>
                 </div>
+                {state.country === "SA" ? (
+                  <p
+                    role="note"
+                    className="mt-5 rounded-[10px] border border-line bg-[var(--warn-soft)] p-3 text-[11px] leading-relaxed text-ink-2"
+                  >
+                    {t("onboarding.business.saudiNotice")}
+                  </p>
+                ) : null}
                 <p className="mt-5 rounded-[10px] bg-[var(--surface-2)] p-3 text-[11px] leading-relaxed text-muted">
                   {t("onboarding.business.offline")}
                 </p>

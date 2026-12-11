@@ -339,6 +339,14 @@ export default function InvoiceDetailPage() {
         </div>
 
         <div className="space-y-3">
+          {business?.country === "SA" ? (
+            <Card>
+              <p role="note" className="text-[11px] leading-relaxed text-muted">
+                {t("sales.detail.saudiNotice")}
+              </p>
+            </Card>
+          ) : null}
+
           {finalized && canWrite && BigInt(invoice.balanceMinor) > 0n && !invoice.voided ? (
             <Card>
               <Button block variant="primary" onClick={() => setPayOpen(true)}>

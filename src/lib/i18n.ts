@@ -39,6 +39,8 @@ export const messages = {
   "onboarding.business.country": "Country",
   "onboarding.business.countryHint": "Sets the currency, tax name and date formats",
   "onboarding.business.offline": "This app needs an internet connection. There is no offline mode.",
+  "onboarding.business.saudiNotice":
+    "Saudi e-invoicing (ZATCA) is not included yet. This app makes ordinary tax invoices and PDFs, not cleared e-invoices. Keep using your ZATCA-compliant provider for those.",
 
   "onboarding.money.title": "How do you handle money and tax?",
   "onboarding.money.subtitle": "We filled in what {country} usually uses. Change anything here.",
@@ -521,6 +523,8 @@ export const messages = {
   "sales.detail.receipt": "Receipt",
   "sales.detail.print": "Print",
   "sales.detail.share": "Share link",
+  "sales.detail.saudiNotice":
+    "Not a ZATCA e-invoice: this is an ordinary tax invoice, and nothing here is sent to ZATCA. Use your ZATCA-compliant provider for cleared e-invoices.",
   "sales.detail.email": "Email",
   "sales.detail.whatsapp": "WhatsApp",
   "sales.detail.copy": "Copy link",
