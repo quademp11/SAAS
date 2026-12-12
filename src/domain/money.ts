@@ -95,6 +95,13 @@ export function formatMoney(minor: bigint, currency: string): string {
   return `${negative ? "-" : ""}${grouped}${fraction ? `.${fraction}` : ""}`;
 }
 
+/** Quantity for display: "2.000" reads as "2", "2.500" as "2.5". */
+export function formatQuantity(value: string | number): string {
+  const text = String(value).trim();
+  if (!text.includes(".")) return text;
+  return text.replace(/0+$/, "").replace(/\.$/, "");
+}
+
 /** Quantity as a decimal string with up to 3 places -> thousandths. */
 export function parseQuantity(quantity: string): bigint {
   const cleaned = quantity.trim();

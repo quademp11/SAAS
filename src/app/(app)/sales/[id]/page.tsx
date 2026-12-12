@@ -5,7 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Check, FileText, Link2, Mail, Printer, Share2, Undo2 } from "lucide-react";
 import { Badge, Button, Card, Field, Input, Sheet, toast } from "@/components/ui";
-import { formatMoney, parseMoney } from "@/domain/money";
+import { formatMoney, formatQuantity, parseMoney } from "@/domain/money";
 import { t } from "@/lib/i18n";
 import { useActiveBusiness } from "@/lib/live-business";
 import { api, statusTone, type InvoiceDto, type PaymentMethodDto } from "@/lib/sales";
@@ -253,7 +253,7 @@ export default function InvoiceDetailPage() {
                         <span className="block text-[12.5px] text-ink">{line.description || line.productName}</span>
                         {line.sku ? <span className="block text-[10.5px] text-muted">{line.sku}</span> : null}
                       </td>
-                      <td className="num tnum">{line.quantity}</td>
+                      <td className="num tnum">{formatQuantity(line.quantity)}</td>
                       <td className="num tnum">{money(line.unitPriceMinor)}</td>
                       <td className="num text-muted">{(line.taxRateBp / 100).toFixed(line.taxRateBp % 100 === 0 ? 0 : 2)}%</td>
                       <td className="num tnum">{money(line.totalMinor)}</td>

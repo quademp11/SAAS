@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
-import { formatMoney } from "@/domain/money";
+import { formatMoney, formatQuantity } from "@/domain/money";
 import { database } from "@/server/database";
 import { publicInvoice, type PublicInvoice } from "@/server/invoices";
 import { publicRateLimit, publicTokenKey } from "@/server/public-rate-limit";
@@ -98,7 +98,7 @@ export default async function SharedInvoicePage({ params }: { params: Promise<{ 
                   {line.description || line.productName}
                   {line.sku ? <span className="block text-[10.5px] text-muted">{line.sku}</span> : null}
                 </td>
-                <td className="tnum py-2 text-end text-ink">{line.quantity}</td>
+                <td className="tnum py-2 text-end text-ink">{formatQuantity(line.quantity)}</td>
                 <td className="tnum py-2 text-end text-ink">{formatMoney(BigInt(line.unitPriceMinor), invoice.currency)}</td>
                 <td className="tnum py-2 text-end text-muted">{(line.taxRateBp / 100).toFixed(line.taxRateBp % 100 === 0 ? 0 : 2)}%</td>
                 <td className="tnum py-2 text-end text-ink">{formatMoney(BigInt(line.totalMinor), invoice.currency)}</td>
