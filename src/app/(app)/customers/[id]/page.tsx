@@ -362,8 +362,8 @@ export default function CustomerLedgerPage() {
                       <tr>
                         <th>{t("ledger.date")}</th>
                         <th>{t("sales.new.description")}</th>
-                        <th className="num">{t("sales.detail.paid")}</th>
-                        <th className="num">{t("ledger.receive")}</th>
+                        <th className="num">{t("ledger.debit")}</th>
+                        <th className="num">{t("ledger.credit")}</th>
                         <th className="num">{t("ledger.balance")}</th>
                       </tr>
                     </thead>

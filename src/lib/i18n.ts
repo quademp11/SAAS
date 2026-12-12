@@ -600,6 +600,8 @@ export const messages = {
   "ledger.ageing": "Ageing",
   "ledger.entries": "Movement",
   "ledger.entriesHint": "Newest first · running balance",
+  "ledger.debit": "Charge",
+  "ledger.credit": "Credit",
   "ledger.noEntries": "No invoices, payments or credits yet. Start with a sale, or bring over a notebook balance.",
   "ledger.openInvoices": "Open invoices",
   "ledger.noOpenInvoices": "No invoice is waiting for money.",
