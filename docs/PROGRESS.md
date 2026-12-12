@@ -1,5 +1,122 @@
 # Progress
 
+## Red catalogue step, and the customer statement proven — 13 December 2026
+
+**Status:** the catalogue step that was red on run 50 and run 51 now passes ten
+runs in a row against a production build. Part A of the customer ledger is
+proven by tests and by a signed-in browser review, and the screenshots were
+regenerated with the deleted pages removed. The work is committed and pushed;
+the CI result for this commit is reported below when it finishes.
+
+### The red CI step
+
+Runs 50 and 51 both failed only at **"Catalogue click-through"** (step 21 of
+the `verify` job; read through the GitHub REST API). This machine still has no
+`gh` (checked on PATH, Program Files, winget, Chocolatey and PowerShell), and
+the job log endpoint answers 403 without admin rights, so the log line itself
+was not available.
+
+The step fails at the end: it audits the four catalogue screens with axe and a
+keyboard pass while signed in. Reproduced locally on a production build against
+a fresh migrated PostgreSQL 17 database (`saas_catalog`, as `app_user`):
+
+| Run | Result |
+| --- | --- |
+| Before the fix, `bun run test:catalog` | **failed**, `label-content-name-mismatch` on `a[aria-label="Account menu"]` at 390 and 820 px in both themes |
+| After the fix, ten runs in a row | **10 of 10 passed**, 7 of 7 steps each |
+| After the fix, one more run on the final build | passed |
+
+The cause was not a race. The mobile header link shows the user's initials, but
+its `aria-label` said only "Account menu", so the visible text was missing from
+the accessible name. It now reads `Account menu: <initials>`.
+
+### Part A: the customer ledger
+
+**a. The 6400 Bad debts account reaches older businesses.** Migration 0013
+inserts it for every business and links `businesses.bad_debt_account_id`.
+`tests/migration-backfill.test.ts` takes a business back to its pre-0013 shape
+(11 accounts, no link), applies only that part of the migration, and checks the
+account and the link, then runs it again and finds no duplicate.
+
+The full default chart, for an accountant to review:
+
+| Code | Name | Type | Normal side |
+| --- | --- | --- | --- |
+| 1000 | Cash | asset | debit |
+| 1010 | Bank | asset | debit |
+| 1100 | Accounts receivable | asset | debit |
+| 1200 | Inventory | asset | debit |
+| 2000 | Accounts payable | liability | credit |
+| 2100 | Tax payable | liability | credit |
+| 2200 | Customer credits | liability | credit |
+| 3000 | Opening balance equity | equity | credit |
+| 4000 | Sales revenue | revenue | credit |
+| 5000 | Cost of goods sold | expense | debit |
+| 6000 | Operating expenses | expense | debit |
+| 6400 | Bad debts | expense | debit |
+
+**b. The whole story is one test.** `tests/customer-ledger-scenario.test.ts`
+posts an opening balance (1,000.00), invoice A (1,050.00), a part payment
+(400.00), an advance (250.00), invoice B (2,100.00), a credit note (105.00), a
+write-off of 300.00 and its reversal, and a write-off of 200.00 that stands. It
+then checks:
+
+- ledger debits 4,450.00 and credits 1,255.00, balance 3,195.00;
+- trial balance 0, every journal entry balances, no unbalanced ledger document;
+- receivable 3,445.00 = open invoices 2,645.00 + openings 1,000.00 − write-offs 200.00;
+- ageing total 3,445.00 = the receivable, and 3,195.00 + the 250.00 on account = 3,445.00;
+- customer credits 250.00 = expected 250.00;
+- credit limit: block refuses, an owner override is audited and allowed, a
+  salesperson with the flag is still refused, warn finalizes, off ignores the limit;
+- the PDF starts with `%PDF-` and the workbook with `PK`.
+
+**c. Signed-in axe and keyboard.** `scripts/ledger-review.mjs` (`bun run
+test:ledger`) signs in and audits the statement at 390, 820 and 1440 px in both
+themes, plus the write-off and opening-balance sheets while open. Result: **no
+axe findings and no keyboard flags**; a tab never left an open sheet. It is now
+a CI step, "Customer statement review", before the auth journey.
+
+**d. Screenshots.** 66 images regenerated: 54 page screenshots (9 screens × 3
+widths × 2 themes), 8 sheet screenshots, 2 Saudi invoice notices and 2 Saudi
+onboarding notices. 24 images of the deleted pages (`/design`, `/inventory`,
+`/reports`, admin plans) were removed. Review found and fixed four problems:
+
+1. The movement table called its debit and credit columns "Paid" and "Receive
+   payment". They now read **Charge** and **Credit**.
+2. A date input lost its focus ring while a day, month or year segment had
+   focus; `.input:focus-within` now keeps it.
+3. Opening the wizard and changing the country showed "Business name must be
+   1–120 characters" before anything was typed. Autosave now waits for a name.
+4. A quantity of 2 showed as `2.000` on the invoice screen and the public
+   invoice. It shows `2` now.
+
+**e. Files to open by hand:**
+
+- `docs/statements/customer-statement-Amina-Traders.pdf` — one page; A4 layout, totals and the running statement.
+- `docs/statements/customer-statement-Amina-Traders.xlsx` — two sheets, `Statement` and `Ageing`; the ageing values were read back and match the screen.
+
+### Verified
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass |
+| `bun test tests/customer-ledger-scenario.test.ts tests/migration-backfill.test.ts` | 4 pass, 0 fail |
+| `bun run build` with the CI brand values | pass, including the mock guard |
+| `bun run test:catalog` ten times | 10 pass, 0 fail |
+| `bun run test:ledger` | pass, axe 0 findings, keyboard 0 flags |
+| `bun run screenshots` | 54 screenshots |
+
+### Not verified
+
+- **The CI failure line of runs 50 and 51 was not read.** The step name is
+  known; the message inside it is not. The reproduced failure is in the same
+  step and is fixed, but the two are not proven to be the same line.
+- **The statement PDF was not opened in a viewer.** Its page count (1), header
+  and size (2,199 bytes) were checked; the workbook cells were read back.
+- **The screenshots are Chromium at emulated widths**, not a real phone or
+  Safari.
+- **CI has not run these commits yet** when this was written.
+
 ## Three fixes: click-through, Bun pin, sample pages — 13 December 2026
 
 **Status:** the three fixes are committed. The click-through now creates its
