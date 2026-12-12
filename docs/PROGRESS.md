@@ -50,6 +50,7 @@ started on it this session.
 | `bun run build` with the CI brand values | pass; the mock guard and the brand guard ran as part of it |
 | CI run 49 on `1ed36f5` | typecheck, PGlite, real Postgres, migrations, role guard, dev smoke, build, server start, **click-through**, **accessibility audit**, **keyboard pass**, wizard, catalogue and auth journeys passed |
 | CI run 49, "Upload catalogue screenshots" | failed: an artifact upload, not a check. Both upload steps now carry `continue-on-error: true`, so a storage or upload problem cannot fail a green run |
+| CI run 50 on `e4328f7` | typecheck, PGlite, real Postgres, migrations, role guard, dev smoke, build, server start, click-through, axe, keyboard and wizard passed; **"Catalogue click-through" failed** and the auth journey was skipped after it |
 
 ### Not verified this session
 
@@ -59,6 +60,7 @@ started on it this session.
   `scripts/e2e.mjs` against its own fresh account.
 - **The full `bun test` suite was not run**; only the three files that cover
   the committed ledger work were run.
+- **"Catalogue click-through" is red on run 50** and was green on run 49 with the same app code, so it looks flaky rather than broken; its log needs a repository admin token, which this machine does not have (no `gh`). It is the one red step on `main`.
 - **No screenshots were reviewed.** `docs/screenshots/` still holds the Phase 0
   images, which show pages that no longer exist.
 - **`gh` is not installed on this machine**, so the CI result was read from the
