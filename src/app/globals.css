@@ -433,8 +433,11 @@
   border-color: var(--line-strong);
 }
 
-.input:focus {
-  /* A keyboard user needs a ring, not only a colour change. */
+.input:focus,
+.input:focus-within {
+  /* A keyboard user needs a ring, not only a colour change. `focus-within`
+     covers a date input while its month, day or year segment has focus: the
+     field is active but Chrome does not match `:focus` on it then. */
   outline: 2px solid var(--accent);
   outline-offset: 1px;
   border-color: var(--accent);
