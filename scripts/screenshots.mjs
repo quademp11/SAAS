@@ -1,25 +1,23 @@
 import { chromium } from "playwright";
 import fs from "node:fs/promises";
+import { BASE, buildSession } from "./harness.mjs";
 
-const base = process.env.SHOT_BASE ?? "http://127.0.0.1:3000";
+const base = BASE;
 const only = process.argv[2];
+
+const browser = await chromium.launch();
+const session = await buildSession(browser);
 
 const screens = [
   { name: "dashboard", path: "/dashboard" },
   { name: "invoice-creation", path: "/sales/new" },
-  { name: "customer-ledger", path: "/customers/c-1042" },
-  { name: "inventory", path: "/inventory" },
-  { name: "report", path: "/reports" },
-  {
-    name: "onboarding",
-    path: "/onboarding",
-    after: async (page) => {
-      await page.getByRole("button", { name: /^Continue/ }).click();
-      await page.waitForTimeout(280);
-    },
-  },
+  { name: "customer-ledger", path: `/customers/${session.customerId}` },
+  { name: "customers", path: "/customers" },
+  { name: "products", path: "/products" },
+  { name: "suppliers", path: "/suppliers" },
+  { name: "import", path: "/import" },
+  { name: "onboarding", path: "/onboarding" },
   { name: "pricing", path: "/pricing" },
-  { name: "design-system", path: "/design" },
 ];
 
 const widths = [
@@ -30,17 +28,11 @@ const widths = [
 
 const themes = ["light", "dark"];
 
-const browser = await chromium.launch();
 let count = 0;
 
 for (const theme of themes) {
   for (const size of widths) {
-    const context = await browser.newContext({
-      viewport: { width: size.width, height: size.height },
-      deviceScaleFactor: 1,
-      reducedMotion: "reduce",
-      colorScheme: theme,
-    });
+    const context = session.context;
     await context.addInitScript((value) => localStorage.setItem("theme", value), theme);
 
     for (const screen of screens) {
@@ -72,9 +64,9 @@ for (const theme of themes) {
       count += 1;
       await page.close();
     }
-    await context.close();
   }
 }
 
+await session.context.close();
 await browser.close();
 console.log(`done: ${count} screenshots`);

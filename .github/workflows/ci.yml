@@ -31,7 +31,7 @@ jobs:
       # Pinned here and only here: a changing runtime makes a green run
       # impossible to reproduce. 1.4.5 is the version this was verified on;
       # the Windows segfault seen on 1.4.2 was fixed partly in 1.4.3/1.4.4.
-      # The version lives in the workflow, not in a machine installation.
+      # The version lives in the workflow, never in a machine installation.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -151,14 +151,28 @@ jobs:
           cat /tmp/next.log
           exit 1
 
+      # These three sign up through the API and read the verification link from
+      # the file outbox, so they need the outbox path and the cron secret.
       - name: Click-through test
-        run: SHOT_BASE=http://127.0.0.1:3100 bun run test:e2e
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:e2e
 
       - name: Accessibility audit
-        run: SHOT_BASE=http://127.0.0.1:3100 bun run test:a11y
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:a11y
 
       - name: Keyboard pass
-        run: SHOT_BASE=http://127.0.0.1:3100 bun run test:keyboard
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:keyboard
 
       # Runs before the auth journey: that journey ends by locking the IP out
       # for 30 seconds, which would break this run's sign-ins.

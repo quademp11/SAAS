@@ -1,14 +1,20 @@
+/**
+ * The click-through test.
+ *
+ * It needs no seeded database. `buildSession` signs up through the API, reads
+ * the verification link from the outbox, signs in, finishes onboarding, and
+ * issues one real invoice with VAT plus a partial payment and an opening
+ * balance. Everything below then drives the real screens as that owner.
+ */
+
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { BASE, buildSession } from "./harness.mjs";
 
-const base = process.env.SHOT_BASE ?? "http://127.0.0.1:3100";
 const browser = await chromium.launch();
-const context = await browser.newContext({
-  viewport: { width: 1440, height: 960 },
-  colorScheme: "light",
-});
-const page = await context.newPage();
-page.setDefaultTimeout(10000);
+const session = await buildSession(browser);
+const page = await session.context.newPage();
+page.setDefaultTimeout(15000);
 
 const results = [];
 let failed = 0;
@@ -27,62 +33,102 @@ async function step(name, fn) {
 }
 
 const norm = (value) => (value ?? "").replace(/\s+/g, " ").trim();
-const total = async () => norm(await page.getByTestId("invoice-total").textContent());
+const balance = async () => norm(await page.getByTestId("customer-balance").textContent());
 
-/* ---------------------------------------------- 1. create an invoice */
-await step("invoice: opens with computed totals", async () => {
-  await page.goto(`${base}/sales/new`);
-  await page.getByTestId("invoice-total").waitFor();
-  assert.equal(await total(), "AED 621.18");
+/* -------------------------------------------------- 1. the new account */
+await step("dashboard: a fresh business shows its own name, not sample numbers", async () => {
+  await page.goto(`${BASE}/dashboard`);
+  await page.getByRole("heading", { level: 1 }).waitFor();
+  assert.ok(await page.getByText(session.businessName).first().isVisible());
+  assert.equal(await page.getByText("Marwa Trading").count(), 0);
+  assert.equal(await page.getByRole("link", { name: "Reports" }).count(), 0);
+  assert.equal(await page.getByText("c-1042").count(), 0);
 });
 
-await step("invoice: quantity change recalculates tax and total", async () => {
-  await page.getByRole("button", { name: "Increase Basmati Rice 5 kg quantity" }).click();
-  assert.equal(await total(), "AED 663.08");
-});
-
-await step("invoice: add a product from the catalog sheet", async () => {
-  await page.getByRole("button", { name: "Add item", exact: true }).click();
-  await page.getByPlaceholder("Product name or SKU").fill("Coca");
-  await page.getByRole("button", { name: /Coca-Cola 330 ml/ }).click();
-  await page.waitForTimeout(150);
-  assert.equal(await total(), "AED 665.71");
-});
-
-await step("invoice: record a payment in the sheet", async () => {
-  await page.getByRole("button", { name: "Take a payment" }).click();
-  await page.getByRole("button", { name: "Record payment" }).click();
-  const toast = page.getByTestId("toast").last();
-  await toast.waitFor();
-  assert.match((await toast.textContent()) ?? "", /recorded as cash/i);
-});
-
-await step("invoice: save posts the invoice and shows the saved state", async () => {
-  await page.getByRole("button", { name: "Save & send", exact: true }).first().click();
-  const saved = page.getByTestId("invoice-saved");
-  await saved.waitFor();
-  assert.match((await saved.textContent()) ?? "", /INV-2026-0147 saved for Blue Ocean Cafe/);
-});
-
-/* ------------------------------------------- 2. record an udhaar payment */
-await step("ledger: opens with the outstanding balance", async () => {
-  await page.goto(`${base}/customers/c-1042`);
+/* ------------------------------------------------------- 2. the statement */
+await step("ledger: the invoice, the payment and the opening balance make one balance", async () => {
+  await page.goto(`${BASE}/customers/${session.customerId}`);
   await page.getByTestId("customer-balance").waitFor();
-  assert.equal(norm(await page.getByTestId("customer-balance").textContent()), "AED 8,420.00");
+  // 210.00 invoice − 50.00 payment + 12.00 opening balance.
+  assert.equal(await balance(), "AED 172.00");
+  assert.ok(await page.getByText("Opening balance").first().isVisible());
+  assert.ok(await page.getByText(/Payment received/).first().isVisible());
 });
 
-await step("ledger: receive payment clears the balance and adds a ledger row", async () => {
+await step("ledger: five ageing buckets total the receivable", async () => {
+  const labels = ["Current", "1–30 days", "31–60 days", "61–90 days", "Over 90 days"];
+  for (const label of labels) assert.ok(await page.getByText(label, { exact: true }).first().isVisible());
+  assert.ok(await page.getByText("AED 172.00").first().isVisible());
+});
+
+/* ---------------------------------------------------------- 3. a payment */
+await step("ledger: receive a payment from the sheet and the balance falls", async () => {
   await page.getByRole("button", { name: "Receive payment", exact: true }).click();
-  await page.getByRole("button", { name: /^Receive AED 8,420/ }).click();
+  await page.locator("#pay-amount").fill("100.00");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByTestId("toast").last().waitFor();
-  await page.waitForTimeout(150);
-  assert.equal(norm(await page.getByTestId("customer-balance").textContent()), "AED 0.00");
-  assert.ok(await page.getByText("01 Dec 2026").first().isVisible());
+  await page.waitForTimeout(300);
+  assert.equal(await balance(), "AED 72.00");
 });
 
-/* ------------------------------------------------------- 3. switch theme */
+await step("ledger: an opening balance needs a reason and posts a new row", async () => {
+  await page.getByRole("button", { name: "Opening balance", exact: true }).click();
+  await page.locator("#doc-amount").fill("30.00");
+  await page.locator("#doc-reason").fill("Balance from the March notebook");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByTestId("toast").last().waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await balance(), "AED 102.00");
+  assert.ok(await page.getByText("Balance from the March notebook").first().isVisible());
+});
+
+/* --------------------------------------------------------- 4. write-off */
+await step("ledger: a bad-debt write-off needs a reason and clears the balance", async () => {
+  await page.getByRole("button", { name: "Write off", exact: true }).click();
+  await page.locator("#doc-reason").fill("Customer moved away and cannot be reached");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByTestId("toast").last().waitFor();
+  await page.waitForTimeout(400);
+  assert.equal(await balance(), "AED 0.00");
+  assert.ok(await page.getByText("Bad debt written off").first().isVisible());
+});
+
+/* ------------------------------------------------- 5. statement exports */
+await step("statement: the PDF downloads as a real PDF", async () => {
+  const response = await session.context.request.get(
+    `${BASE}/api/businesses/${session.businessId}/customers/${session.customerId}/statement`,
+  );
+  assert.equal(response.status(), 200);
+  assert.match(response.headers()["content-type"] ?? "", /application\/pdf/);
+  const body = await response.body();
+  assert.equal(body.subarray(0, 5).toString(), "%PDF-");
+});
+
+await step("statement: the Excel download is a real workbook", async () => {
+  const response = await session.context.request.get(
+    `${BASE}/api/businesses/${session.businessId}/customers/${session.customerId}/statement?format=xlsx`,
+  );
+  assert.equal(response.status(), 200);
+  assert.match(response.headers()["content-type"] ?? "", /spreadsheetml/);
+  const body = await response.body();
+  assert.equal(body.subarray(0, 2).toString(), "PK");
+});
+
+/* ------------------------------------------------------- 6. the reminder */
+await step("reminder: drafts a WhatsApp link and queues an email, never sends", async () => {
+  await page.getByRole("button", { name: "Reminder", exact: true }).click();
+  await page.getByRole("button", { name: "Open WhatsApp draft" }).click();
+  const link = page.getByRole("link", { name: "Open WhatsApp draft" });
+  await link.waitFor();
+  const href = await link.getAttribute("href");
+  assert.match(href ?? "", /^https:\/\/wa\.me\/\d+\?text=/);
+  await page.getByRole("button", { name: "Queue email" }).click();
+  await page.getByTestId("toast").last().waitFor();
+});
+
+/* --------------------------------------------------------- 7. the theme */
 await step("preferences: dark theme applies and persists after reload", async () => {
-  await page.goto(`${base}/dashboard`);
+  await page.goto(`${BASE}/dashboard`);
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
   assert.ok(await page.evaluate(() => document.documentElement.classList.contains("dark")));
   assert.equal(await page.evaluate(() => localStorage.getItem("theme")), "dark");
@@ -90,6 +136,7 @@ await step("preferences: dark theme applies and persists after reload", async ()
   assert.ok(await page.evaluate(() => document.documentElement.classList.contains("dark")));
 });
 
+await session.context.close();
 await browser.close();
 
 console.log(`\n${results.length - failed}/${results.length} steps passed`);

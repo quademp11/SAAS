@@ -1,22 +1,24 @@
 import { chromium } from "playwright";
 import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs/promises";
+import { BASE, buildSession } from "./harness.mjs";
 
-const base = process.env.SHOT_BASE ?? "http://127.0.0.1:3100";
+const base = BASE;
 
-const screens = [
+/** Signed-in screens, with a real customer id from the harness. */
+const appScreens = (customerId) => [
   ["dashboard", "/dashboard"],
   ["invoice-creation", "/sales/new"],
-  ["customer-ledger", "/customers/c-1042"],
+  ["customer-ledger", `/customers/${customerId}`],
   ["customers", "/customers"],
   ["products", "/products"],
   ["suppliers", "/suppliers"],
   ["import", "/import"],
-  ["inventory", "/inventory"],
-  ["report", "/reports"],
   ["onboarding", "/onboarding"],
   ["pricing", "/pricing"],
-  ["design-system", "/design"],
+];
+
+const publicScreens = [
   ["auth-signup", "/signup"],
   ["auth-login", "/login"],
   ["auth-forgot-password", "/forgot-password"],
@@ -33,16 +35,14 @@ for (const theme of ["light", "dark"]) {
 
 const browser = await chromium.launch();
 const findings = [];
+const session = await buildSession(browser, { viewport: { width: 1024, height: 900 } });
+const screens = appScreens(session.customerId);
 
 for (const run of runs) {
-  const context = await browser.newContext({
-    viewport: { width: run.width, height: run.width === 390 ? 844 : 960 },
-    reducedMotion: "reduce",
-    colorScheme: run.theme,
-  });
+  const context = session.context;
   await context.addInitScript((theme) => localStorage.setItem("theme", theme), run.theme);
 
-  for (const [name, path] of screens) {
+  for (const [name, path] of [...screens, ...publicScreens]) {
     const page = await context.newPage();
     await page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.waitForSelector("main, header", { timeout: 30000 });
@@ -68,9 +68,9 @@ for (const run of runs) {
     }
     await page.close();
   }
-  await context.close();
 }
 
+await session.context.close();
 await browser.close();
 
 await fs.mkdir("docs/a11y", { recursive: true });

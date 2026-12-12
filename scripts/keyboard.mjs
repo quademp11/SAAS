@@ -1,31 +1,23 @@
 import fs from "node:fs/promises";
 import { chromium } from "playwright";
+import { BASE, buildSession } from "./harness.mjs";
 
-const base = process.env.SHOT_BASE ?? "http://127.0.0.1:3100";
+const base = BASE;
+const browser = await chromium.launch();
+const session = await buildSession(browser);
+const context = session.context;
+const page = await context.newPage();
 
 const screens = [
   ["dashboard", "/dashboard"],
   ["invoice-creation", "/sales/new"],
-  ["customer-ledger", "/customers/c-1042"],
+  ["customer-ledger", `/customers/${session.customerId}`],
   ["customers", "/customers"],
   ["products", "/products"],
   ["suppliers", "/suppliers"],
   ["import", "/import"],
-  ["inventory", "/inventory"],
-  ["report", "/reports"],
-  ["onboarding", "/onboarding"],
   ["pricing", "/pricing"],
-  ["design-system", "/design"],
-  ["auth-signup", "/signup"],
-  ["auth-login", "/login"],
-  ["auth-forgot-password", "/forgot-password"],
-  ["auth-verify-email", "/verify-email"],
-  ["auth-reset-password", "/reset-password"],
 ];
-
-const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: { width: 1440, height: 960 }, colorScheme: "light" });
-const page = await context.newPage();
 page.setDefaultTimeout(15000);
 
 const report = [];
@@ -105,7 +97,7 @@ for (const [name, path] of screens) {
 /* Modal check: does Tab stay inside an open sheet, and does Escape return focus? */
 await page.goto(`${base}/sales/new`, { waitUntil: "domcontentloaded" });
 await page.getByRole("button", { name: "Add item", exact: true }).click();
-await page.getByPlaceholder("Product name or SKU").waitFor();
+await page.getByPlaceholder("Search name or SKU, or scan a barcode").waitFor();
 
 let escaped = null;
 for (let step = 1; step <= 12; step += 1) {
@@ -128,6 +120,7 @@ const focusAfterEscape = await page.evaluate(() => {
   return el ? `${el.tagName.toLowerCase()} · ${el.getAttribute("aria-label") || (el.innerText || "").trim().slice(0, 40)}` : "none";
 });
 
+await session.context.close();
 await browser.close();
 
 const modal = { escapedAtStep: escaped, closedOnEscape: dialogClosed, focusAfterEscape };

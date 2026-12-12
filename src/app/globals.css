@@ -434,7 +434,9 @@
 }
 
 .input:focus {
-  outline: none;
+  /* A keyboard user needs a ring, not only a colour change. */
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
