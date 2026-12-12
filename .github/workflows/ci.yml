@@ -183,8 +183,11 @@ jobs:
           EMAIL_CRON_SECRET: ci-email-cron-secret
         run: bun run test:wizard
 
+      # The screenshots are a diagnostic, not a check: a failed upload must not
+      # turn a green click-through red.
       - name: Upload wizard screenshots
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: wizard-screenshots
@@ -200,6 +203,7 @@ jobs:
 
       - name: Upload catalogue screenshots
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: catalog-screenshots

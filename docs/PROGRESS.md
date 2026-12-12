@@ -48,6 +48,8 @@ started on it this session.
 | `bun test tests/customer-ledger.test.ts tests/customer-ledger-actions.test.ts tests/permissions.test.ts` | 23 pass, 0 fail |
 | `bun scripts/mock-guard.mjs` | pass: no sample ids or mock imports in `src/` |
 | `bun run build` with the CI brand values | pass; the mock guard and the brand guard ran as part of it |
+| CI run 49 on `1ed36f5` | typecheck, PGlite, real Postgres, migrations, role guard, dev smoke, build, server start, **click-through**, **accessibility audit**, **keyboard pass**, wizard, catalogue and auth journeys passed |
+| CI run 49, "Upload catalogue screenshots" | failed: an artifact upload, not a check. Both upload steps now carry `continue-on-error: true`, so a storage or upload problem cannot fail a green run |
 
 ### Not verified this session
 
