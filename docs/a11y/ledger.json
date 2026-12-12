@@ -1,0 +1,90 @@
+{
+  "screenshots": 18,
+  "findings": [],
+  "keyboard": [
+    {
+      "screen": "statement",
+      "steps": 19,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "statement",
+      "steps": 20,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "statement",
+      "steps": 25,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "statement",
+      "steps": 19,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "statement",
+      "steps": 20,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "statement",
+      "steps": 25,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "write-off",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "opening-balance",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "write-off",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "opening-balance",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "write-off",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "opening-balance",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "write-off",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "opening-balance",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    }
+  ]
+}

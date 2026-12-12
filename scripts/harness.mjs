@@ -58,6 +58,34 @@ async function verificationToken(email) {
 }
 
 /**
+ * A verified, signed-in user with no business yet. The onboarding wizard's own
+ * screens need this; `buildSession` completes onboarding for every other use.
+ */
+export async function buildUser(browser, options = {}) {
+  const stamp = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+  const email = `wizard-${stamp}@example.test`;
+  const password = "wizard-password-1234";
+
+  await api("/api/auth/signup", { email, password });
+  const token = await verificationToken(email);
+  await api("/api/auth/verify-email", { token });
+
+  const context = await browser.newContext({
+    viewport: options.viewport ?? { width: 1440, height: 960 },
+    colorScheme: options.colorScheme ?? "light",
+    reducedMotion: "reduce",
+  });
+  if (options.theme) {
+    await context.addInitScript((theme) => localStorage.setItem("theme", theme), options.theme);
+  }
+
+  const login = await context.request.post(`${BASE}/api/auth/login`, { data: { email, password } });
+  if (!login.ok()) throw new Error(`login → ${login.status()}`);
+
+  return { email, password, context };
+}
+
+/**
  * Sign in and build a small but real business: two customers, one invoice with
  * VAT, an opening balance, a partial payment and a credit note.
  */
@@ -66,6 +94,9 @@ export async function buildSession(browser, options = {}) {
   const email = `harness-${stamp}@example.test`;
   const password = "harness-password-1234";
   const businessName = `Harness Trading ${stamp.slice(-5)}`;
+  const country = options.country ?? "AE";
+  const currency = options.currency ?? "AED";
+  const timezone = options.timezone ?? "Asia/Dubai";
 
   await api("/api/auth/signup", { email, password });
   const token = await verificationToken(email);
@@ -85,9 +116,9 @@ export async function buildSession(browser, options = {}) {
 
   const draft = await sessionApi(context, "/api/onboarding", {
     name: businessName,
-    country: "AE",
-    currency: "AED",
-    timezone: "Asia/Dubai",
+    country,
+    currency,
+    timezone,
     industry: "other",
     step: 5,
   });
@@ -95,9 +126,9 @@ export async function buildSession(browser, options = {}) {
 
   const onboarding = {
     name: businessName,
-    country: "AE",
-    currency: "AED",
-    timezone: "Asia/Dubai",
+    country,
+    currency,
+    timezone,
     taxInclusive: false,
     taxRates: [{ name: "VAT", rateBp: 500, isDefault: true }],
     fiscalYearStartMonth: 1,

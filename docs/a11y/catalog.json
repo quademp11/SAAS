@@ -4,7 +4,7 @@
   "keyboard": [
     {
       "screen": "customers",
-      "steps": 26,
+      "steps": 32,
       "missingIndicator": [],
       "offscreen": []
     },
@@ -16,7 +16,7 @@
     },
     {
       "screen": "suppliers",
-      "steps": 23,
+      "steps": 26,
       "missingIndicator": [],
       "offscreen": []
     },
