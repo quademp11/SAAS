@@ -1,5 +1,67 @@
 # Progress
 
+## Three fixes: click-through, Bun pin, sample pages — 13 December 2026
+
+**Status:** the three fixes are committed. The click-through now creates its
+own account, the Bun version is pinned in the CI workflow only, and the
+Phase 0 sample pages are gone with a build guard against their ids.
+
+### Bun versions
+
+| Where | Version |
+| --- | --- |
+| This machine (the Bun that Freebuff Desktop ships) | 1.4.5 |
+| CI (`bun-version` in `.github/workflows/ci.yml`) | 1.4.5 |
+
+No machine outside CI was changed. `.bun-version` was removed so the pin
+lives in the workflow alone. A crash signature (a panic or exit code 3) is
+retried once per test file, every retry is counted and printed in the CI
+summary, and a normal test failure is never retried.
+
+### What changed, one commit each
+
+1. `703f09e` **the click-through creates its own account.** `scripts/e2e.mjs`
+   signs up through the API, runs the email cron, reads the verification link
+   from the file outbox, signs in and completes onboarding, then issues a real
+   invoice, payment and opening balance. `scripts/harness.mjs` holds that
+   journey for the click-through, the axe audit, the keyboard pass and the
+   screenshots, so all of them run signed in. The workflow gives those steps
+   `EMAIL_OUTBOX_DIR` and `EMAIL_CRON_SECRET`, the same values the server uses.
+2. `80694d8` **the Bun pin is in the workflow only** (see above).
+3. `90d3316` **the sample pages are gone.** `/design`, `/inventory` and
+   `/reports` were deleted, `src/lib/data.ts` with them, and the dashboard and
+   shell read the signed-in business with an empty state instead of sample
+   figures. `scripts/mock-guard.mjs` runs in `bun run build` and fails it on a
+   sample customer id (`c-10xx`), a sample invoice number (`INV-2026-0xxx`), an
+   import of the deleted mock module, or the sample business name.
+
+The customer statement work from the interrupted session was committed as
+`630f7a3`; it is the ledger read, openings, write-offs, ageing, credit limit,
+PDF and Excel exports and reminder drafts described below. Nothing new was
+started on it this session.
+
+### Verified this session
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass |
+| `bun test tests/customer-ledger.test.ts tests/customer-ledger-actions.test.ts tests/permissions.test.ts` | 23 pass, 0 fail |
+| `bun scripts/mock-guard.mjs` | pass: no sample ids or mock imports in `src/` |
+| `bun run build` with the CI brand values | pass; the mock guard and the brand guard ran as part of it |
+
+### Not verified this session
+
+- **The click-through, axe audit, keyboard pass and screenshots were not run
+  here.** They need a production server on a real PostgreSQL database, and
+  the local database was not running this session. CI is the first real run of
+  `scripts/e2e.mjs` against its own fresh account.
+- **The full `bun test` suite was not run**; only the three files that cover
+  the committed ledger work were run.
+- **No screenshots were reviewed.** `docs/screenshots/` still holds the Phase 0
+  images, which show pages that no longer exist.
+- **`gh` is not installed on this machine**, so the CI result was read from the
+  GitHub REST API instead of `gh run view`.
+
 ## Phase 1c-i: invoices, payments and credit notes — 11 December 2026
 
 **Status:** the sales core works end to end: draft → finalize with a gapless
