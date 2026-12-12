@@ -214,6 +214,10 @@ export default function OnboardingPage() {
   }, []);
 
   async function flushDraft() {
+    // The first step needs a business name. Autosaving an empty one only puts
+    // "Business name must be 1–120 characters" on screen before the user has
+    // typed anything, so wait for a name; Continue still reports the error.
+    if (state.name.trim().length === 0) return;
     if (flushing.current) return;
     flushing.current = true;
     try {
