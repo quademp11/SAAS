@@ -154,7 +154,6 @@ export function SetupPanel() {
             <Link
               href={item.href}
               className="flex items-center gap-2.5 rounded-[10px] px-2 py-2 hover:bg-[var(--surface-2)]"
-              aria-label={`${t(item.labelKey)}${item.done ? `, ${t("checklist.done")}` : ""}`}
             >
               <span
                 className={

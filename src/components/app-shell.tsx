@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
-  BarChart3,
   Bell,
   Building2,
   ChevronDown,
@@ -17,7 +16,6 @@ import {
   ReceiptText,
   Search,
   Settings,
-  Sparkles,
   Sun,
   Users,
   Wallet,
@@ -26,7 +24,6 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { brand, t } from "@/lib/brand";
 import { cn } from "@/lib/cn";
-import { business } from "@/lib/data";
 import { t as tText } from "@/lib/i18n";
 import { useActiveBusiness } from "@/lib/live-business";
 import { Avatar, Dialog, Field, Input, Progress, Select, Toaster, toast } from "./ui";
@@ -97,9 +94,7 @@ const commands: CommandItem[] = [
   { label: "Products", hint: "What you sell", href: "/products", icon: Package },
   { label: "Suppliers", hint: "Who you buy from", href: "/suppliers", icon: Building2 },
   { label: "Import", hint: "CSV or Excel", href: "/import", icon: FileUp },
-  { label: "Reports", hint: "Profit & loss", href: "/reports", icon: BarChart3 },
   { label: "Plans and pricing", hint: "Subscription", href: "/pricing", icon: ReceiptText },
-  { label: "Design system", hint: "Tokens and components", href: "/design", icon: Sparkles },
 ];
 
 function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -274,17 +269,35 @@ const navGroups = [
   {
     label: "Money",
     items: [
-      { href: "/reports", label: "Reports", icon: BarChart3 },
       { href: "/import", label: tText("nav.import"), icon: FileUp },
       { href: "/pricing", label: "Plan & billing", icon: Wallet },
     ],
   },
 ];
 
+/** Days left in the trial, from the date the server recorded. Null when unknown. */
+function trialDaysLeft(trialEndsAt: string | null): number | null {
+  if (!trialEndsAt) return null;
+  const ms = new Date(trialEndsAt).getTime() - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, Math.ceil(ms / 86_400_000)) : null;
+}
+
+function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? "")
+    .join("");
+}
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { business: activeBusiness } = useActiveBusiness();
-  const displayName = activeBusiness?.name || business.name;
+  const displayName = activeBusiness?.name ?? "Your business";
+  const daysLeft = trialDaysLeft(activeBusiness?.trialEndsAt ?? null);
+  const roleLabel = activeBusiness?.role ? activeBusiness.role[0]!.toUpperCase() + activeBusiness.role.slice(1) : "Member";
+  const initials = initialsOf(activeBusiness?.name ?? "");
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2.5 px-4 pb-5 pt-5">
@@ -303,7 +316,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[12.5px] font-semibold text-ink">{displayName}</span>
             <span className="block truncate text-[10.5px] text-muted">
-              {business.city} · {business.currency}
+              {activeBusiness?.country || "—"} · {activeBusiness?.currency ?? "AED"}
             </span>
           </span>
           <ArrowLeftRight className="h-3 w-3 shrink-0 text-muted" aria-hidden />
@@ -341,9 +354,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <div className="rounded-[13px] border border-line bg-[linear-gradient(180deg,var(--accent-soft),transparent)] p-3">
           <div className="flex items-center justify-between">
             <span className="text-[11.5px] font-semibold text-[var(--accent-soft-ink)]">Free trial</span>
-            <span className="text-[10.5px] font-medium text-muted">{business.trialDaysLeft} days left</span>
+            <span className="text-[10.5px] font-medium text-muted">
+              {daysLeft === null ? "See plan" : `${daysLeft} days left`}
+            </span>
           </div>
-          <Progress value={0.8} className="mt-2" />
+          <Progress value={daysLeft === null ? 0 : Math.max(0, Math.min(1, daysLeft / 10))} className="mt-2" />
           <Link
             href="/pricing"
             className="mt-2.5 inline-flex text-[11.5px] font-semibold text-[var(--accent-soft-ink)] hover:opacity-75"
@@ -355,16 +370,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       <div className="border-t border-line px-3 py-3">
         <div className="flex items-center gap-2.5">
-          <Avatar initials={business.initials} accent size={30} />
+          <Avatar initials={initials || "?"} accent size={30} />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-semibold text-ink">{business.owner}</div>
-            <div className="text-[10.5px] text-muted">Owner</div>
+            <div className="truncate text-[12px] font-semibold text-ink">{displayName}</div>
+            <div className="text-[10.5px] text-muted">{roleLabel}</div>
           </div>
-          <Link href="/design" className="icon-btn h-7 w-7" aria-label="Settings">
+          <Link href="/settings" className="icon-btn h-7 w-7" aria-label="Settings">
             <Settings />
           </Link>
         </div>
-        <div className="mt-2 px-0.5 text-[9.5px] uppercase tracking-[0.06em] text-muted">Prototype · Phase 0</div>
       </div>
     </div>
   );
@@ -376,7 +390,7 @@ function MobileTabs({ onMore }: { onMore: () => void }) {
     { href: "/dashboard", label: "Home", icon: LayoutDashboard },
     { href: "/sales/new", label: "Sell", icon: Plus },
     { href: "/products", label: "Stock", icon: Package },
-    { href: "/reports", label: "Reports", icon: BarChart3 },
+    { href: "/customers", label: "Customers", icon: Users },
   ];
 
   return (
@@ -543,6 +557,9 @@ function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
+  const { business: activeBusiness } = useActiveBusiness();
+  const displayName = activeBusiness?.name ?? "Your business";
+  const initials = initialsOf(activeBusiness?.name ?? "");
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -612,13 +629,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Bell />
               <span className="absolute end-[8px] top-[8px] h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
             </button>
-            <Link href="/design" className="ms-1 hidden items-center gap-2 rounded-full border border-line bg-[var(--surface)] py-1 pe-2.5 ps-1 lg:flex">
-              <Avatar initials={business.initials} accent size={24} />
-              <span className="text-[12px] font-medium text-ink">{business.owner}</span>
+            <Link href="/settings" className="ms-1 hidden items-center gap-2 rounded-full border border-line bg-[var(--surface)] py-1 pe-2.5 ps-1 lg:flex">
+              <Avatar initials={initials || "?"} accent size={24} />
+              <span className="text-[12px] font-medium text-ink">{displayName}</span>
               <ChevronDown className="h-3 w-3 text-muted" aria-hidden />
             </Link>
-            <Link href="/design" className="lg:hidden" aria-label={`${business.initials} account menu`}>
-              <Avatar initials={business.initials} accent size={28} />
+            <Link href="/settings" className="lg:hidden" aria-label="Account menu">
+              <Avatar initials={initials || "?"} accent size={28} />
             </Link>
           </div>
         </header>

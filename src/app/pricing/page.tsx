@@ -7,7 +7,7 @@ import { BrandMark, Wordmark } from "@/components/app-shell";
 import { Badge, Button, Dialog, Field, Input, Segmented } from "@/components/ui";
 import { t } from "@/lib/brand";
 import { usePricingBrand } from "./brand-context";
-import { plans } from "@/lib/data";
+import { plans } from "@/lib/plans";
 import { cn } from "@/lib/cn";
 
 const faqs = [
@@ -59,7 +59,6 @@ export default function PricingPage() {
           <nav className="ms-6 hidden items-center gap-5 text-[12.5px] text-ink-2 md:flex">
             <a href="#plans" className="hover:text-ink">Pricing</a>
             <a href="#faq" className="hover:text-ink">Questions</a>
-            <Link href="/design" className="hover:text-ink">Design system</Link>
           </nav>
           <div className="ms-auto flex items-center gap-2">
             <Link href="/dashboard" className="hidden text-[12.5px] font-medium text-ink-2 hover:text-ink sm:block">
