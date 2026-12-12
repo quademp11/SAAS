@@ -25,7 +25,6 @@ const PAGES: readonly { title: string; href: string; keywords: string }[] = [
   { title: "Products", href: "/products", keywords: "items services catalogue catalog" },
   { title: "Suppliers", href: "/suppliers", keywords: "vendors purchases" },
   { title: "New invoice", href: "/sales/new", keywords: "sale bill" },
-  { title: "Reports", href: "/reports", keywords: "trial balance ledger" },
   { title: "Account", href: "/account", keywords: "profile security sessions" },
   { title: "Import", href: "/import", keywords: "csv excel upload spreadsheet" },
 ];

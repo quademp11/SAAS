@@ -425,7 +425,7 @@ export async function readChecklist(db: Db, context: PermissionContext): Promise
     const invoices = Number(row?.invoices ?? 0);
     const members = Number(row?.members ?? 0);
     return [
-      { id: "product", labelKey: "checklist.addProduct", hintKey: "checklist.addProductHint", done: products > 0, count: products, href: "/inventory" },
+      { id: "product", labelKey: "checklist.addProduct", hintKey: "checklist.addProductHint", done: products > 0, count: products, href: "/products" },
       { id: "customer", labelKey: "checklist.addCustomer", hintKey: "checklist.addCustomerHint", done: customers > 0, count: customers, href: "/customers" },
       { id: "invoice", labelKey: "checklist.createInvoice", hintKey: "checklist.createInvoiceHint", done: invoices > 0, count: invoices, href: "/sales/new" },
       { id: "member", labelKey: "checklist.inviteStaff", hintKey: "checklist.inviteStaffHint", done: members > 1, count: members, href: "/account" },
