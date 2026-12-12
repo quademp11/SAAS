@@ -4,25 +4,25 @@
   "keyboard": [
     {
       "screen": "customers",
-      "steps": 33,
+      "steps": 26,
       "missingIndicator": [],
       "offscreen": []
     },
     {
       "screen": "products",
-      "steps": 33,
+      "steps": 35,
       "missingIndicator": [],
       "offscreen": []
     },
     {
       "screen": "suppliers",
-      "steps": 27,
+      "steps": 23,
       "missingIndicator": [],
       "offscreen": []
     },
     {
       "screen": "import",
-      "steps": 19,
+      "steps": 18,
       "missingIndicator": [],
       "offscreen": []
     }

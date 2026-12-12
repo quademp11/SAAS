@@ -634,7 +634,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="text-[12px] font-medium text-ink">{displayName}</span>
               <ChevronDown className="h-3 w-3 text-muted" aria-hidden />
             </Link>
-            <Link href="/settings" className="lg:hidden" aria-label="Account menu">
+            {/* The initials are visible text, so the name must contain them:
+                axe flags an aria-label that hides what the user can see. */}
+            <Link href="/settings" className="lg:hidden" aria-label={`Account menu: ${initials || "?"}`}>
               <Avatar initials={initials || "?"} accent size={28} />
             </Link>
           </div>
