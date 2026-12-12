@@ -22,12 +22,13 @@ import {
 import { formatMoney, parseMoney } from "@/domain/money";
 import { brand } from "@/lib/brand";
 import { recordAudit } from "./audit";
+import { outstandingMinor } from "./customer-balance";
 import { enqueue } from "./email/queue";
 import { invoiceEmail } from "./email/templates";
 import { withTenant, type Db, type Tx } from "./db";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { nextSequence, postEntryInTx, type PostLine } from "./ledger";
-import type { PermissionContext } from "./rbac";
+import { can, type PermissionContext } from "./rbac";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -438,6 +439,7 @@ export async function finalizeInvoice(
   context: PermissionContext,
   invoiceId: string,
   idempotencyKey?: string,
+  options: { overrideCreditLimit?: boolean } = {},
 ): Promise<InvoiceDetail> {
   return withTenant(db, context, async (tx) => {
     const rows = await tx.query<InvoiceRow>(
@@ -465,6 +467,43 @@ export async function finalizeInvoice(
 
     const business = await businessSettings(tx, context.businessId);
     const issueDate = isoDate(invoice.issue_date)!;
+
+    // The credit limit is a business setting, and this is the moment it binds.
+    // `warn` still finalizes (the audit row records it); `block` refuses unless
+    // the caller holds the override permission and asked for it explicitly.
+    if (invoice.customer_id) {
+      const limits = await tx.query<{ credit_limit_minor: string; credit_limit_mode: string }>(
+        `select c.credit_limit_minor::text, b.credit_limit_mode
+           from customers c join businesses b on b.id = c.business_id
+          where c.business_id = $1 and c.id = $2`,
+        [context.businessId, invoice.customer_id],
+      );
+      const limit = BigInt(limits[0]?.credit_limit_minor ?? "0");
+      const mode = limits[0]?.credit_limit_mode ?? "warn";
+      if (mode !== "off" && limit > 0n) {
+        const outstanding = await outstandingMinor(tx, context.businessId, invoice.customer_id);
+        const after = outstanding + total;
+        if (after > limit) {
+          const canOverride = can(context.role, "credit_limits.override");
+          const override = options.overrideCreditLimit === true && canOverride;
+          if (mode === "block" && !override) {
+            throw new ConflictError(
+              `This invoice would put the customer ${business.currency} ${formatMoney(after - limit, business.currency)} over their credit limit`,
+            );
+          }
+          await recordAudit(tx, {
+            businessId: context.businessId,
+            actorUserId: context.userId,
+            action: override ? "invoice.credit_limit.override" : "invoice.credit_limit.warning",
+            entity: "invoice",
+            entityId: invoiceId,
+            before: { outstandingMinor: outstanding.toString(), creditLimitMinor: limit.toString() },
+            after: { invoiceTotalMinor: total.toString(), afterMinor: after.toString() },
+          });
+        }
+      }
+    }
+
     const number = await nextDocumentNumber(tx, context.businessId, "invoice", issueDate);
 
     const entry = await postEntryInTx(tx, context, {

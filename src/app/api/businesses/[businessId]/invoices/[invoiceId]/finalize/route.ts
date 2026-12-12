@@ -11,7 +11,9 @@ export async function POST(request: Request, { params }: Params) {
     const { businessId, invoiceId } = await params;
     const context = await requireBusiness(db, request, businessId, "invoices.write");
     const body = await readJson(request);
-    const invoice = await finalizeInvoice(db, context, invoiceId, optionalString(body, "idempotencyKey"));
+    const invoice = await finalizeInvoice(db, context, invoiceId, optionalString(body, "idempotencyKey"), {
+      overrideCreditLimit: body.overrideCreditLimit === true,
+    });
     return json({ invoice });
   } catch (error) {
     return errorResponse(error);

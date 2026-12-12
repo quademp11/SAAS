@@ -141,6 +141,13 @@ describe("role permission matrix", () => {
     "POST /api/businesses/:businessId/imports/:importId/undo",
   ];
   const EXPORT: EndpointKey = "GET /api/businesses/:businessId/export";
+  const STATEMENT_EXPORT: EndpointKey = "GET /api/businesses/:businessId/customers/:customerId/statement";
+  const LEDGER_POST: EndpointKey = "POST /api/businesses/:businessId/customers/:customerId/opening-balance";
+  const WRITE_OFFS: EndpointKey[] = [
+    "POST /api/businesses/:businessId/customers/:customerId/write-off",
+    "POST /api/businesses/:businessId/customers/:customerId/write-offs/:writeOffId/reverse",
+  ];
+  const REMINDER: EndpointKey = "POST /api/businesses/:businessId/customers/:customerId/reminder";
 
   const allowedFor: Record<Role, EndpointKey[]> = {
     owner: endpoints,
@@ -153,6 +160,10 @@ describe("role permission matrix", () => {
       ...INVOICE_WRITES,
       ...INVOICE_SHARE,
       EXPORT,
+      STATEMENT_EXPORT,
+      LEDGER_POST,
+      ...WRITE_OFFS,
+      REMINDER,
       "POST /api/businesses/:businessId/credit-notes",
       "GET /api/businesses/:businessId/members",
       "GET /api/businesses/:businessId/trial-balance",
@@ -166,12 +177,17 @@ describe("role permission matrix", () => {
       ...INVOICE_WRITES,
       ...INVOICE_SHARE,
       EXPORT,
+      STATEMENT_EXPORT,
+      REMINDER,
       "GET /api/businesses/:businessId/members",
     ],
     accountant: [
       ...READS,
       ...INVOICE_SHARE,
       EXPORT,
+      STATEMENT_EXPORT,
+      ...WRITE_OFFS,
+      REMINDER,
       "POST /api/businesses/:businessId/credit-notes",
       "GET /api/businesses/:businessId/audit",
       "GET /api/businesses/:businessId/trial-balance",

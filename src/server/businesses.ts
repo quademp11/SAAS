@@ -23,6 +23,7 @@ const STARTER_CHART = [
   { code: "4000", name: "Sales revenue", type: "revenue", normal: "credit" },
   { code: "5000", name: "Cost of goods sold", type: "expense", normal: "debit" },
   { code: "6000", name: "Operating expenses", type: "expense", normal: "debit" },
+  { code: "6400", name: "Bad debts", type: "expense", normal: "debit" },
 ] as const;
 
 /**
@@ -115,7 +116,8 @@ export async function createBusiness(
          receivable_account_id = (select id from accounts where business_id = $1 and code = '1100'),
          revenue_account_id = (select id from accounts where business_id = $1 and code = '4000'),
          tax_account_id = (select id from accounts where business_id = $1 and code = '2100'),
-         advance_account_id = (select id from accounts where business_id = $1 and code = '2200')
+         advance_account_id = (select id from accounts where business_id = $1 and code = '2200'),
+         bad_debt_account_id = (select id from accounts where business_id = $1 and code = '6400')
        where id = $1`,
       [businessId],
     );

@@ -30,6 +30,8 @@ export const PERMISSIONS = [
   "payments.write",
   "credit_notes.write",
   "invoices.share",
+  "write_off.create",
+  "credit_limits.override",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -55,6 +57,8 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "payments.write",
     "credit_notes.write",
     "invoices.share",
+    "write_off.create",
+    "credit_limits.override",
   ],
   sales: [
     "business.read",
@@ -72,6 +76,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "export.data",
     "credit_notes.write",
     "invoices.share",
+    "write_off.create",
   ],
   viewer: ["business.read"],
 };
@@ -135,6 +140,11 @@ export const ENDPOINT_POLICIES = {
   "PATCH /api/businesses/:businessId/customers/bulk": "customers.write",
   "GET /api/businesses/:businessId/customers/:customerId": "business.read",
   "GET /api/businesses/:businessId/customers/:customerId/ledger": "business.read",
+  "POST /api/businesses/:businessId/customers/:customerId/opening-balance": "ledger.post",
+  "POST /api/businesses/:businessId/customers/:customerId/write-off": "write_off.create",
+  "POST /api/businesses/:businessId/customers/:customerId/write-offs/:writeOffId/reverse": "write_off.create",
+  "GET /api/businesses/:businessId/customers/:customerId/statement": "export.data",
+  "POST /api/businesses/:businessId/customers/:customerId/reminder": "invoices.share",
   "PATCH /api/businesses/:businessId/customers/:customerId": "customers.write",
   "DELETE /api/businesses/:businessId/customers/:customerId": "customers.write",
 

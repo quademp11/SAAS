@@ -1,10 +1,11 @@
 /**
  * One customer's statement, read from the documents rather than a stored balance.
  *
- * The balance is never a column: it is invoices charged (debit) minus payments
- * received and credit notes issued (credit). An unallocated payment or a credit
- * note above what the customer owed therefore shows as an account in credit,
- * and the figure here matches the sum still open on the invoice list.
+ * The balance is never a column: it is invoices and opening balances charged
+ * (debit) minus payments received, credit notes and bad-debt write-offs
+ * (credit). An unallocated payment or a credit note above what the customer
+ * owed therefore shows as an account in credit, and the figure here matches the
+ * sum still open on the invoice list minus what was written off.
  */
 
 import { formatMoney } from "@/domain/money";
@@ -12,13 +13,16 @@ import { getCustomer, type Customer } from "./customers";
 import { withTenant, type Db, type Tx } from "./db";
 import type { PermissionContext } from "./rbac";
 
+export type LedgerEntryKind = "invoice" | "payment" | "credit_note" | "opening_balance" | "write_off" | "write_off_reversal";
+
 export type LedgerEntry = {
   id: string;
   date: string;
-  kind: "invoice" | "payment" | "credit_note";
+  kind: LedgerEntryKind;
   description: string;
   reference: string;
   invoiceId: string | null;
+  writeOffId: string | null;
   debitMinor: string;
   creditMinor: string;
   balanceMinor: string;
@@ -41,20 +45,26 @@ export type CustomerLedger = {
   balanceLabel: string;
   customerCreditMinor: string;
   creditLimitMinor: number;
+  creditLimitMode: "off" | "warn" | "block";
+  lastPaymentDate: string | null;
   totalDebitMinor: string;
   totalCreditMinor: string;
   openInvoices: OpenInvoice[];
   ageing: { label: string; minor: string }[];
+  /** Sum of the ageing buckets; equals the receivable (1100) part of the balance. */
+  ageingTotalMinor: string;
   entries: LedgerEntry[];
+  generatedAt: string;
 };
 
 type RawLine = {
   id: string;
   date: string;
-  kind: LedgerEntry["kind"];
+  kind: LedgerEntryKind;
   description: string;
   reference: string;
   invoiceId: string | null;
+  writeOffId: string | null;
   debitMinor: bigint;
   creditMinor: bigint;
   sortKey: string | Date;
@@ -66,17 +76,25 @@ function isoDate(value: Date | string | null): string {
   return String(value).slice(0, 10);
 }
 
-function dateValue(value: Date | string): number {
-  return new Date(`${isoDate(value)}T00:00:00Z`).getTime();
+function dateValue(value: string): number {
+  return new Date(`${value}T00:00:00Z`).getTime();
 }
 
 function big(value: string | number | null): bigint {
   return BigInt(value ?? 0);
 }
 
-async function readCurrency(tx: Tx, businessId: string): Promise<string> {
-  const rows = await tx.query<{ currency: string }>(`select currency from businesses where id = $1`, [businessId]);
-  return rows[0]?.currency ?? "AED";
+async function readBusiness(
+  tx: Tx,
+  businessId: string,
+  customerId: string,
+): Promise<{ currency: string; mode: CustomerLedger["creditLimitMode"] }> {
+  const rows = await tx.query<{ currency: string; credit_limit_mode: CustomerLedger["creditLimitMode"] }>(
+    `select currency, credit_limit_mode from businesses where id = $1`,
+    [businessId],
+  );
+  void customerId;
+  return { currency: rows[0]?.currency ?? "AED", mode: (rows[0]?.credit_limit_mode ?? "warn") as CustomerLedger["creditLimitMode"] };
 }
 
 export async function getCustomerLedger(
@@ -88,7 +106,8 @@ export async function getCustomerLedger(
   const customer = await getCustomer(db, context, customerId);
 
   return withTenant(db, context, async (tx) => {
-    const currency = await readCurrency(tx, context.businessId);
+    const business = await readBusiness(tx, context.businessId, customerId);
+    const currency = business.currency;
 
     const invoices = await tx.query<{
       id: string;
@@ -145,6 +164,33 @@ export async function getCustomerLedger(
       [context.businessId, customerId],
     );
 
+    const openings = await tx.query<{
+      id: string;
+      as_of_date: Date | string;
+      amount_minor: string;
+      reason: string;
+      created_at: Date | string;
+    }>(
+      `select id, as_of_date, amount_minor, reason, created_at
+         from customer_opening_balances
+        where business_id = $1 and customer_id = $2`,
+      [context.businessId, customerId],
+    );
+
+    const writeOffs = await tx.query<{
+      id: string;
+      written_off_on: Date | string;
+      amount_minor: string;
+      reason: string;
+      reverses_write_off_id: string | null;
+      created_at: Date | string;
+    }>(
+      `select id, written_off_on, amount_minor, reason, reverses_write_off_id, created_at
+         from customer_write_offs
+        where business_id = $1 and customer_id = $2`,
+      [context.businessId, customerId],
+    );
+
     const lines: RawLine[] = [];
     const openInvoices: OpenInvoice[] = [];
     let customerCredit = 0n;
@@ -160,6 +206,7 @@ export async function getCustomerLedger(
         description: `Invoice ${invoice.number ?? ""}`.trim(),
         reference: invoice.due_date ? `Due ${isoDate(invoice.due_date)}` : "",
         invoiceId: invoice.id,
+        writeOffId: null,
         debitMinor: total,
         creditMinor: 0n,
         sortKey: invoice.created_at,
@@ -187,6 +234,7 @@ export async function getCustomerLedger(
         description: isReversal ? "Payment reversed" : "Payment received",
         reference: [payment.method_name, payment.reference].filter(Boolean).join(" · "),
         invoiceId: null,
+        writeOffId: null,
         debitMinor: isReversal ? amount : 0n,
         creditMinor: isReversal ? 0n : amount,
         sortKey: payment.created_at,
@@ -194,7 +242,6 @@ export async function getCustomerLedger(
     }
 
     for (const note of credits) {
-      const amount = big(note.total_minor);
       lines.push({
         id: `credit-${note.id}`,
         date: isoDate(note.issue_date),
@@ -202,9 +249,42 @@ export async function getCustomerLedger(
         description: `Credit note ${note.number}`,
         reference: note.reason,
         invoiceId: note.invoice_id,
+        writeOffId: null,
         debitMinor: 0n,
-        creditMinor: amount,
+        creditMinor: big(note.total_minor),
         sortKey: note.created_at,
+      });
+    }
+
+    for (const opening of openings) {
+      lines.push({
+        id: `opening-${opening.id}`,
+        date: isoDate(opening.as_of_date),
+        kind: "opening_balance",
+        description: "Opening balance",
+        reference: opening.reason,
+        invoiceId: null,
+        writeOffId: null,
+        debitMinor: big(opening.amount_minor),
+        creditMinor: 0n,
+        sortKey: opening.created_at,
+      });
+    }
+
+    for (const writeOff of writeOffs) {
+      const amount = big(writeOff.amount_minor);
+      const isReversal = writeOff.reverses_write_off_id !== null;
+      lines.push({
+        id: `writeoff-${writeOff.id}`,
+        date: isoDate(writeOff.written_off_on),
+        kind: isReversal ? "write_off_reversal" : "write_off",
+        description: isReversal ? "Write-off reversed" : "Bad debt written off",
+        reference: writeOff.reason,
+        invoiceId: null,
+        writeOffId: isReversal ? writeOff.reverses_write_off_id : writeOff.id,
+        debitMinor: isReversal ? amount : 0n,
+        creditMinor: isReversal ? 0n : amount,
+        sortKey: writeOff.created_at,
       });
     }
 
@@ -230,6 +310,7 @@ export async function getCustomerLedger(
         description: line.description,
         reference: line.reference,
         invoiceId: line.invoiceId,
+        writeOffId: line.writeOffId,
         debitMinor: line.debitMinor.toString(),
         creditMinor: line.creditMinor.toString(),
         balanceMinor: running.toString(),
@@ -237,19 +318,56 @@ export async function getCustomerLedger(
     }
     if (running < 0n) customerCredit = -running;
 
+    // A write-off is customer-level; allocate it to the oldest open invoices so
+    // the statement does not keep showing a debt the business has given up on.
+    let writtenOff = 0n;
+    for (const writeOff of writeOffs) {
+      const amount = big(writeOff.amount_minor);
+      if (writeOff.reverses_write_off_id === null) writtenOff += amount;
+      else writtenOff -= amount;
+    }
+    if (writtenOff > 0n) {
+      openInvoices.sort((left, right) => (left.dueDate ?? left.issueDate).localeCompare(right.dueDate ?? right.issueDate));
+      for (const invoice of openInvoices) {
+        if (writtenOff <= 0n) break;
+        const open = big(invoice.balanceMinor);
+        const taken = open < writtenOff ? open : writtenOff;
+        invoice.balanceMinor = (open - taken).toString();
+        writtenOff -= taken;
+      }
+    }
+    const stillOpen = openInvoices.filter((invoice) => big(invoice.balanceMinor) > 0n);
+    openInvoices.length = 0;
+    openInvoices.push(...stillOpen);
+
     const buckets = [
-      { label: "Not due", minor: 0n },
+      { label: "Current", minor: 0n },
       { label: "1–30 days", minor: 0n },
       { label: "31–60 days", minor: 0n },
-      { label: "Over 60 days", minor: 0n },
+      { label: "61–90 days", minor: 0n },
+      { label: "Over 90 days", minor: 0n },
     ];
     const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`).getTime();
     for (const invoice of openInvoices) {
       const due = invoice.dueDate ? new Date(`${invoice.dueDate}T00:00:00Z`).getTime() : today;
       const lateDays = Math.floor((today - due) / 86_400_000);
-      const index = lateDays <= 0 ? 0 : lateDays <= 30 ? 1 : lateDays <= 60 ? 2 : 3;
+      const index = lateDays <= 0 ? 0 : lateDays <= 30 ? 1 : lateDays <= 60 ? 2 : lateDays <= 90 ? 3 : 4;
       buckets[index]!.minor += big(invoice.balanceMinor);
     }
+    // An opening balance is debt brought over from a notebook. It ages from its
+    // own date, so the ageing total equals the receivable the ledger carries.
+    for (const opening of openings) {
+      const due = new Date(`${isoDate(opening.as_of_date)}T00:00:00Z`).getTime();
+      const lateDays = Math.floor((today - due) / 86_400_000);
+      const index = lateDays <= 0 ? 0 : lateDays <= 30 ? 1 : lateDays <= 60 ? 2 : lateDays <= 90 ? 3 : 4;
+      buckets[index]!.minor += big(opening.amount_minor);
+    }
+    const ageingTotal = buckets.reduce((sum, bucket) => sum + bucket.minor, 0n);
+
+    const paymentDates = payments
+      .filter((payment) => payment.reverses_payment_id === null)
+      .map((payment) => isoDate(payment.paid_on))
+      .sort();
 
     return {
       customer,
@@ -258,11 +376,15 @@ export async function getCustomerLedger(
       balanceLabel: `${currency} ${formatMoney(running, currency)}`,
       customerCreditMinor: customerCredit.toString(),
       creditLimitMinor: customer.creditLimitMinor,
+      creditLimitMode: business.mode,
+      lastPaymentDate: paymentDates.length ? paymentDates[paymentDates.length - 1]! : null,
       totalDebitMinor: totalDebit.toString(),
       totalCreditMinor: totalCredit.toString(),
       openInvoices: openInvoices.sort((left, right) => (left.dueDate ?? "").localeCompare(right.dueDate ?? "")),
       ageing: buckets.map((bucket) => ({ label: bucket.label, minor: bucket.minor.toString() })),
+      ageingTotalMinor: ageingTotal.toString(),
       entries: entries.reverse(),
+      generatedAt: now.toISOString(),
     };
   });
 }

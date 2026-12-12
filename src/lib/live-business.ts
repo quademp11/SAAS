@@ -9,6 +9,7 @@ export type ActiveBusiness = {
   currency: string;
   country: string;
   role: string;
+  trialEndsAt: string | null;
 };
 
 /**
@@ -36,6 +37,7 @@ export function useActiveBusiness() {
             currency: found.currency ?? "AED",
             country: found.country ?? "",
             role: found.role ?? "owner",
+            trialEndsAt: found.trialEndsAt ?? null,
           });
         }
       } catch {

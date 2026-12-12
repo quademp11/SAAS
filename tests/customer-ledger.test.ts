@@ -59,8 +59,9 @@ describe("the customer ledger", () => {
     expect(ledger.entries[0]).toMatchObject({ kind: "invoice", debitMinor: "10500", creditMinor: "0", balanceMinor: "10500" });
     expect(ledger.openInvoices).toHaveLength(1);
     expect(ledger.openInvoices[0]).toMatchObject({ id: invoice.id, number: invoice.number, balanceMinor: "10500" });
-    expect(ledger.ageing.map((bucket) => bucket.label)).toEqual(["Not due", "1–30 days", "31–60 days", "Over 60 days"]);
+    expect(ledger.ageing.map((bucket) => bucket.label)).toEqual(["Current", "1–30 days", "31–60 days", "61–90 days", "Over 90 days"]);
     expect(ledger.ageing.reduce((sum, bucket) => sum + BigInt(bucket.minor), 0n)).toBe(10500n);
+    expect(ledger.ageingTotalMinor).toBe("10500");
   });
 
   test("a payment is a credit and the balance falls", async () => {

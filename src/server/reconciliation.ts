@@ -22,6 +22,9 @@ export type ReconciliationReport = {
   trialBalanceMinor: string;
   receivableMinor: string;
   openInvoiceMinor: string;
+  openingBalanceMinor: string;
+  writeOffMinor: string;
+  unbalancedLedgerDocuments: number;
   taxPayableMinor: string;
   invoiceTaxMinor: string;
   customerCreditMinor: string;
@@ -49,12 +52,38 @@ export async function reconcileBusiness(db: Db, context: PermissionContext): Pro
     );
     const trialBalanceMinor = BigInt(trialRows[0]?.debit ?? "0") - BigInt(trialRows[0]?.credit ?? "0");
 
-    const openRows = await tx.query<{ open: string }>(
-      `select coalesce(sum(greatest(total_minor - paid_minor - credited_minor, 0)), 0)::text as open
-         from invoices where business_id = $1 and finalized_at is not null`,
+    const openRows = await tx.query<{ open: string; openings: string; write_offs: string }>(
+      `select
+         coalesce((select sum(greatest(i.total_minor
+                        - coalesce((select sum(case when a.direction = 'apply' then a.amount_minor else -a.amount_minor end)
+                                        from payment_allocations a where a.invoice_id = i.id), 0)
+                        - coalesce((select sum(cn.applied_to_invoice_minor)
+                                        from credit_notes cn where cn.invoice_id = i.id), 0), 0))
+                    from invoices i where i.business_id = $1 and i.finalized_at is not null), 0)::text as open,
+         coalesce((select sum(o.amount_minor) from customer_opening_balances o where o.business_id = $1), 0)::text as openings,
+         coalesce((select sum(case when w.reverses_write_off_id is null then w.amount_minor else -w.amount_minor end)
+                     from customer_write_offs w where w.business_id = $1), 0)::text as write_offs`,
       [context.businessId],
     );
     const openInvoiceMinor = BigInt(openRows[0]?.open ?? "0");
+    const openingBalanceMinor = BigInt(openRows[0]?.openings ?? "0");
+    const writeOffMinor = BigInt(openRows[0]?.write_offs ?? "0");
+
+    // Every opening-balance and write-off journal entry must balance on its own.
+    const unbalanced = await tx.query<{ broken: string }>(
+      `select count(*)::text as broken
+         from (
+           select e.id
+             from journal_entries e
+             join journal_lines l on l.business_id = e.business_id and l.entry_id = e.id
+            where e.business_id = $1
+              and e.source_type in ('customer_opening_balance', 'customer_write_off', 'customer_write_off_reversal')
+            group by e.id
+           having sum(l.debit_minor) <> sum(l.credit_minor)
+         ) broken_entries`,
+      [context.businessId],
+    );
+    const unbalancedLedgerDocuments = Number(unbalanced[0]?.broken ?? 0);
 
     const taxRows = await tx.query<{ invoice_tax: string; credit_tax: string }>(
       `select
@@ -91,10 +120,16 @@ export async function reconcileBusiness(db: Db, context: PermissionContext): Pro
     if (trialBalanceMinor !== 0n) {
       problems.push(`Trial balance is ${trialBalanceMinor} minor units, not zero`);
     }
-    if (receivableMinor !== openInvoiceMinor) {
+    // The receivable is what the documents still say is owed: open invoices,
+    // plus debt brought over from a notebook, minus bad debt written off.
+    const expectedReceivable = openInvoiceMinor + openingBalanceMinor - writeOffMinor;
+    if (receivableMinor !== expectedReceivable) {
       problems.push(
-        `Receivable ${receivableMinor} does not equal the open invoices ${openInvoiceMinor}`,
+        `Receivable ${receivableMinor} does not equal the open invoices, opening balances and write-offs (${expectedReceivable})`,
       );
+    }
+    if (unbalancedLedgerDocuments > 0) {
+      problems.push(`${unbalancedLedgerDocuments} opening-balance or write-off entr(ies) do not balance`);
     }
     if (taxPayableMinor !== invoiceTaxMinor) {
       problems.push(`Tax payable ${taxPayableMinor} does not equal the tax on documents ${invoiceTaxMinor}`);
@@ -109,6 +144,9 @@ export async function reconcileBusiness(db: Db, context: PermissionContext): Pro
       trialBalanceMinor: trialBalanceMinor.toString(),
       receivableMinor: receivableMinor.toString(),
       openInvoiceMinor: openInvoiceMinor.toString(),
+      openingBalanceMinor: openingBalanceMinor.toString(),
+      writeOffMinor: writeOffMinor.toString(),
+      unbalancedLedgerDocuments,
       taxPayableMinor: taxPayableMinor.toString(),
       invoiceTaxMinor: invoiceTaxMinor.toString(),
       customerCreditMinor: customerCreditMinor.toString(),

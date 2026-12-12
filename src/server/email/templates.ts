@@ -140,6 +140,27 @@ export function invoiceEmail(
   };
 }
 
+/**
+ * "A reminder about your account" — queued from the customer ledger. The body is
+ * built by the ledger so the WhatsApp draft and the email say the same thing.
+ */
+export function reminderEmail(
+  input: { businessName: string; amount: string; text: string },
+  view: EmailBrand = staticEmailBrand(),
+): RenderedEmail {
+  const subject = `A reminder from ${input.businessName}`;
+  return {
+    template: "reminder",
+    subject,
+    text: [input.text, "", `${view.name} · ${view.supportEmail}`].join("\n"),
+    html: layout(
+      subject,
+      [paragraph(input.text), muted(`This message was sent by ${input.businessName}.`)].join("\n"),
+      view,
+    ),
+  };
+}
+
 /** "Choose a new password" — sent by the forgot-password form. */
 export function resetEmail(token: string, name: string, view: EmailBrand = staticEmailBrand()): RenderedEmail {
   const link = appLink("/reset-password", token, view);
