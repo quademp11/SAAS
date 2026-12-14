@@ -1,5 +1,110 @@
 # Progress
 
+## Expenses and money accounts — 14 December 2026
+
+**Status:** Part A's small items are done, and Part B is built and proven by
+14 tests plus a signed-in browser review. Everything is committed. The CI run
+for this commit is checked once at the end of this section; no reports or
+billing work was started.
+
+### A. Small items
+
+- **Ledger against receivable.** `docs/chart-of-accounts-review.md` explains
+  every default account. The scenario test now asserts the formula itself:
+  customer net balance = receivable (1100) − customer credits (2200), so
+  3,445.00 − 250.00 = 3,195.00 is checked, not remembered. The statement nets
+  one customer's advance into their balance, so its own `customerCreditMinor`
+  stays zero; the 2200 account holds the advance.
+- **CI logs.** `gh` is still not installed on this machine. The GitHub job-log
+  endpoint answers 403 without admin rights, so the log text cannot be read
+  here. The catalogue step is asserted locally instead (see below).
+- **The mobile account link** now shows a person icon and one fixed label,
+  "Account menu", instead of initials that arrive later. Its accessible name is
+  the same before and after the business loads. `scripts/catalog-e2e.mjs` checks
+  the label in both states, and the full catalogue run passes.
+- **Chart review for the accountant:** `docs/chart-of-accounts-review.md`, with
+  the six open questions (recoverable input tax, discounts, rounding, customer
+  deposits, owner drawings, inventory) left for the accountant to answer. The
+  chart was not otherwise changed.
+
+### B. Expenses and accounts
+
+What is built:
+
+- **Expenses** with date, category (inline create), gross amount, tax rate,
+  recoverable flag, payee, payment account, reference and notes. Money is
+  integer minor units through the one money module. Tax is derived from the
+  gross with `taxInclusive`, never a float.
+- **Posting.** Recoverable tax debits 2100; non-recoverable tax stays inside the
+  category's expense account. Every posted expense has one balanced entry.
+- **Append-only.** A posted expense cannot be edited or deleted (database
+  trigger); a correction is a linked reversal row with the opposite entry.
+  Above the business's approval limit an expense waits as `pending`, posts only
+  when an approver accepts it, and stores who approved it and when.
+- **Attachments.** PDF, PNG, JPEG and WebP up to 5 MB, accepted by content
+  sniffing of the first bytes, not the file name. Names are sanitised; the disk
+  key is a random UUID; files live outside the web root in `.data/` and are read
+  only through a route that checks the tenant and `business.read`.
+- **Recurring templates** (daily, weekly, monthly, yearly) run through
+  `POST /api/businesses/:id/expenses/recurring/run`, protected by the cron
+  secret header. One expense per (template, period) is enforced by a unique
+  index; a retry is skipped. A failure leaves the due date in place and shows
+  `last_error` and `failure_count`.
+- **Accounts.** Cash (1000), Bank (1010) and Wallet (1020) with journal-derived
+  balances, one opening balance each, transfers between them, and a statement
+  with a running balance. Customer payments and expenses post to these accounts.
+- **Files.** Expense list and account statement as PDF and Excel, behind
+  `export.data`. Both read the same service as the screen.
+
+Test results on PGlite (`bun test`): **205 pass, 2 skip (real-Postgres only),
+0 fail** across 20 files. On a throwaway real PostgreSQL 17 cluster the four
+expense tests also pass (`bun scripts/test-postgres.mjs tests/expenses.test.ts`).
+A full `bun run test:pg` run stopped at `settings.test.ts` because one test hit
+its 30 s timeout while this machine was also running the browser review; that
+file passed alone on the same cluster (19 of 19). The new `tests/expenses.test.ts` covers an opening
+balance, a recoverable-tax expense with an attachment, a transfer, a recurring
+run twice, a reversal, an approval above a limit, a failed recurring run that
+keeps its date and succeeds on retry, tenant isolation for an attachment, a
+statement and an expense list, both exports read back, and both
+reconciliations. The reconciliation
+fails the build when an expense account, the recoverable tax, a transfer, an
+opening balance or the trial balance disagrees.
+
+### Screenshots, reviewed by me
+
+24 new screens at 390, 820 and 1440 px in light and dark: `expenses-*` and
+`accounts-*`, plus the new-expense and transfer dialogs at all three widths in
+both themes. I opened every one of them. The phone list first showed a cut-off
+table; it is now one card per expense with date, category, payee, amount, status
+and actions. The new-expense dialog on a phone also cut off its Save button, so
+its actions now sit in a fixed footer while the form scrolls. New businesses
+map the mobile-wallet payment method to the 1020 Wallet account. The review also found a real date bug: node-postgres returns a
+`date` as local midnight, and `toISOString()` showed the day before for dates
+written by the cron. Dates are now read from the local parts.
+
+### Files to open by hand
+
+- `docs/statements/expenses-list.pdf` and `expenses-list.xlsx`
+- `docs/statements/account-statement-Cash.pdf` and `account-statement-Cash.xlsx`
+- `docs/chart-of-accounts-review.md` for the accountant
+
+### Not verified
+
+- The CI run for this commit has not finished at the time of writing; it is
+  checked once after the push.
+- The complete real-Postgres run was not green as one run: it stopped on a
+  timed-out settings test under load. The expense file and the settings file
+  each pass on their own on that cluster; the remaining files after `settings`
+  were not run locally.
+- No scheduler is wired in this repository to call the recurring route. The
+  route and its idempotency are tested; the deployment still needs a cron entry
+  with `EXPENSE_CRON_SECRET` (falls back to `EMAIL_CRON_SECRET`).
+- Attachments are stored on local disk only. There is no object-storage
+  implementation yet, no antivirus scan and no image preview.
+- Approval sends no notification; the pending row is visible in the list.
+- The exported PDF uses a simple built-in font and no page numbers.
+- Reports (Part C) and billing are not started.
+
 ## Red catalogue step, and the customer statement proven — 13 December 2026
 
 **Status:** the catalogue step that was red on run 50 and run 51 now passes ten
@@ -28,14 +133,16 @@ a fresh migrated PostgreSQL 17 database (`saas_catalog`, as `app_user`):
 
 The cause was not a race. The mobile header link shows the user's initials, but
 its `aria-label` said only "Account menu", so the visible text was missing from
-the accessible name. It now reads `Account menu: <initials>`.
+the accessible name. That day it was changed to `Account menu: <initials>`.
+Later the initials were replaced by a person icon with the fixed label
+"Account menu", because the initials arrive asynchronously.
 
 ### Part A: the customer ledger
 
 **a. The 6400 Bad debts account reaches older businesses.** Migration 0013
 inserts it for every business and links `businesses.bad_debt_account_id`.
 `tests/migration-backfill.test.ts` takes a business back to its pre-0013 shape
-(11 accounts, no link), applies only that part of the migration, and checks the
+(12 accounts, no link), applies only that part of the migration, and checks the
 account and the link, then runs it again and finds no duplicate.
 
 The full default chart, for an accountant to review:
@@ -44,6 +151,7 @@ The full default chart, for an accountant to review:
 | --- | --- | --- | --- |
 | 1000 | Cash | asset | debit |
 | 1010 | Bank | asset | debit |
+| 1020 | Wallet | asset | debit |
 | 1100 | Accounts receivable | asset | debit |
 | 1200 | Inventory | asset | debit |
 | 2000 | Accounts payable | liability | credit |

@@ -107,11 +107,13 @@ describe("expenses and money accounts", () => {
     // A second business cannot read that attachment or that expense.
     const other = await ownerWithBusiness(db, "Other Co");
     await expect(readAttachment(db, other.ctx, expense.id, attachment.id, storage)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(accountStatement(db, other.ctx, cash)).rejects.toBeInstanceOf(NotFoundError);
     await expect(
       withTenant(db, other.ctx, (tx) =>
         tx.query(`select id from expenses where business_id = $1 and id = $2`, [other.businessId, expense.id]),
       ),
     ).resolves.toEqual([]);
+    expect((await listExpenses(db, other.ctx)).expenses).toEqual([]);
 
     // A transfer moves 20.00 from cash to bank and nets to zero across accounts.
     const transfer = await createTransfer(db, ctx, {
@@ -252,6 +254,46 @@ describe("expenses and money accounts", () => {
     expect(posted.get("6000")).toBe("10500");
     expect(posted.get("2100")).toBeUndefined();
     expect((await assertAccounting(db, ctx)).problems).toEqual([]);
+  });
+
+  test("a failed recurring run stays visible, keeps its due date, and is retried", async () => {
+    const { db, ctx, businessId, general, cash } = await setup("Retry Co");
+    const template = await createTemplate(db, ctx, {
+      categoryId: general.id,
+      amountMinor: 15000n,
+      frequency: "monthly",
+      startsOn: "2026-05-01",
+      accountId: cash,
+      payee: "Cleaning crew",
+    });
+
+    // Force a failure an accountant could cause: the category is archived.
+    await withTenant(db, ctx, (tx) =>
+      tx.query(`update expense_categories set archived = true where business_id = $1 and id = $2`, [
+        ctx.businessId,
+        general.id,
+      ]),
+    );
+    const failed = await runDueTemplates(db, businessId, "2026-05-01");
+    expect(failed.failed).toBe(1);
+    expect(failed.created).toBe(0);
+    const afterFailure = (await listTemplates(db, ctx)).find((entry) => entry.id === template.id)!;
+    expect(afterFailure.lastError).toContain("archived");
+    expect(afterFailure.failureCount).toBe(1);
+    expect(afterFailure.nextRunOn).toBe("2026-05-01");
+
+    await withTenant(db, ctx, (tx) =>
+      tx.query(`update expense_categories set archived = false where business_id = $1 and id = $2`, [
+        ctx.businessId,
+        general.id,
+      ]),
+    );
+    const retried = await runDueTemplates(db, businessId, "2026-05-01");
+    expect(retried.created).toBe(1);
+    const afterRetry = (await listTemplates(db, ctx)).find((entry) => entry.id === template.id)!;
+    expect(afterRetry.lastError).toBe("");
+    expect(afterRetry.failureCount).toBe(0);
+    expect(afterRetry.nextRunOn).toBe("2026-06-01");
   });
 
   test("a category can be created inline and must post to an expense account", async () => {

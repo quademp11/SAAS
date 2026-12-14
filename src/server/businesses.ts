@@ -38,7 +38,7 @@ const COUNTRY_METHODS: Readonly<Record<string, readonly { name: string; kind: st
     { name: "Card", kind: "card", code: "1000" },
     { name: "Bank transfer", kind: "bank", code: "1010" },
     { name: "Cheque", kind: "cheque", code: "1010" },
-    { name: "Mobile wallet", kind: "wallet", code: "1000" },
+    { name: "Mobile wallet", kind: "wallet", code: "1020" },
   ],
   SA: [
     { name: "Cash", kind: "cash", code: "1000" },
@@ -48,7 +48,7 @@ const COUNTRY_METHODS: Readonly<Record<string, readonly { name: string; kind: st
   PK: [
     { name: "Cash", kind: "cash", code: "1000" },
     { name: "Bank transfer", kind: "bank", code: "1010" },
-    { name: "Easypaisa", kind: "wallet", code: "1000" },
+    { name: "Easypaisa", kind: "wallet", code: "1020" },
   ],
 };
 

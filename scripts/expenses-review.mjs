@@ -238,8 +238,8 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
-for (const theme of ["light"]) {
-  for (const width of [390, 1440]) {
+for (const theme of ["light", "dark"]) {
+  for (const width of widths) {
     const height = width === 390 ? 844 : 960;
     const { context, page } = await open(`${BASE}/expenses`, theme, width, height, "expenses-total");
     await page.getByRole("button", { name: "New expense" }).click();
@@ -287,7 +287,7 @@ await browser.close();
 await mkdir(path.join(process.cwd(), "docs", "a11y"), { recursive: true });
 await writeFile(
   path.join(process.cwd(), "docs", "a11y", "expenses.json"),
-  `${JSON.stringify({ screenshots: widths.length * 2 * 2 + 4, findings, keyboard }, null, 2)}\n`,
+  `${JSON.stringify({ screenshots: widths.length * 2 * 2, findings, keyboard }, null, 2)}\n`,
   "utf8",
 );
 

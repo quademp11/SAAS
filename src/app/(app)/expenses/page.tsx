@@ -618,7 +618,8 @@ function ExpenseDialog({
 
   return (
     <Dialog open={open} onClose={onClose} label={t("expenses.new")} width={560}>
-      <div className="max-h-[85vh] overflow-y-auto p-5">
+      <div className="flex max-h-[78dvh] flex-col">
+        <div className="min-h-0 overflow-y-auto p-5">
         <h2 className="text-[15px] font-semibold text-ink">{t("expenses.new")}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <Field label={t("expenses.field.date")} htmlFor="expense-date">
@@ -705,7 +706,9 @@ function ExpenseDialog({
             {error}
           </p>
         ) : null}
-        <div className="mt-4 flex justify-end gap-2">
+        </div>
+        {/* The actions stay in view on a phone, where the form scrolls. */}
+        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
           <Button variant="ghost" onClick={onClose}>
             {t("common.cancel")}
           </Button>
