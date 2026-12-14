@@ -1,0 +1,78 @@
+{
+  "screenshots": 16,
+  "findings": [],
+  "keyboard": [
+    {
+      "screen": "expenses",
+      "steps": 26,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "accounts",
+      "steps": 17,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "expenses",
+      "steps": 26,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "accounts",
+      "steps": 17,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "expenses",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "accounts",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "expenses",
+      "steps": 26,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "accounts",
+      "steps": 17,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "expenses",
+      "steps": 26,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "accounts",
+      "steps": 17,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "expenses",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "accounts",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    }
+  ]
+}

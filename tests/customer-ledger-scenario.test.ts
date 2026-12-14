@@ -155,8 +155,18 @@ describe("the customer statement, start to finish", () => {
     expect(ledger.ageingTotalMinor).toBe("344500");
     expect(ledger.ageing.reduce((sum, bucket) => sum + BigInt(bucket.minor), 0n)).toBe(344500n);
 
-    // The customer's balance is the receivable less the advance held on account.
-    expect(BigInt(ledger.balanceMinor) + BigInt(report.customerCreditMinor)).toBe(344500n);
+    // The customer's net balance is the receivable less the customer credits.
+    // "Customer credits" is money held for the customer: the unapplied part of
+    // a payment (the 250.00 advance here) plus any credit-note part that went
+    // to the customer rather than to an invoice. So 3,445.00 − 250.00 = 3,195.00.
+    // The ledger itself nets the advance into its positive balance, which is
+    // why its own `customerCreditMinor` is zero; the credit account (2200) is
+    // the figure that must be subtracted.
+    expect(BigInt(ledger.balanceMinor)).toBe(
+      BigInt(report.receivableMinor) - BigInt(report.customerCreditMinor),
+    );
+    expect(BigInt(report.receivableMinor) - BigInt(report.customerCreditMinor)).toBe(319500n);
+    expect(ledger.customerCreditMinor).toBe("0");
 
     // Every journal line in the business balances, entry by entry.
     const unbalanced = await withTenant(db, ctx, (tx) =>

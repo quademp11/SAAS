@@ -47,6 +47,7 @@ describe("migration 0013 for a business that existed before it", () => {
     expect(chart).toEqual([
       { code: "1000", name: "Cash", type: "asset", normal_side: "debit" },
       { code: "1010", name: "Bank", type: "asset", normal_side: "debit" },
+      { code: "1020", name: "Wallet", type: "asset", normal_side: "debit" },
       { code: "1100", name: "Accounts receivable", type: "asset", normal_side: "debit" },
       { code: "1200", name: "Inventory", type: "asset", normal_side: "debit" },
       { code: "2000", name: "Accounts payable", type: "liability", normal_side: "credit" },
@@ -75,7 +76,7 @@ describe("migration 0013 for a business that existed before it", () => {
     const before = await withTenant(db, owner.ctx, (tx) =>
       tx.query<{ count: string }>(`select count(*)::text from accounts where business_id = $1`, [owner.businessId]),
     );
-    expect(before[0]!.count).toBe("11");
+    expect(before[0]!.count).toBe("12");
 
     const backfill = await migrationBackfill();
     await runStatements((sql) => platform.query(sql), backfill);

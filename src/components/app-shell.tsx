@@ -17,6 +17,7 @@ import {
   Search,
   Settings,
   Sun,
+  UserRound,
   Users,
   Wallet,
   X,
@@ -93,6 +94,8 @@ const commands: CommandItem[] = [
   { label: "Customers", hint: "People you invoice", href: "/customers", icon: Users },
   { label: "Products", hint: "What you sell", href: "/products", icon: Package },
   { label: "Suppliers", hint: "Who you buy from", href: "/suppliers", icon: Building2 },
+  { label: "Expenses", hint: "Money that went out", href: "/expenses", icon: ReceiptText },
+  { label: "Accounts", hint: "Cash, bank and wallet", href: "/accounts", icon: Wallet },
   { label: "Import", hint: "CSV or Excel", href: "/import", icon: FileUp },
   { label: "Plans and pricing", hint: "Subscription", href: "/pricing", icon: ReceiptText },
 ];
@@ -269,6 +272,8 @@ const navGroups = [
   {
     label: "Money",
     items: [
+      { href: "/expenses", label: tText("nav.expenses"), icon: ReceiptText },
+      { href: "/accounts", label: tText("nav.accounts"), icon: Wallet },
       { href: "/import", label: tText("nav.import"), icon: FileUp },
       { href: "/pricing", label: "Plan & billing", icon: Wallet },
     ],
@@ -634,10 +639,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="text-[12px] font-medium text-ink">{displayName}</span>
               <ChevronDown className="h-3 w-3 text-muted" aria-hidden />
             </Link>
-            {/* The initials are visible text, so the name must contain them:
-                axe flags an aria-label that hides what the user can see. */}
-            <Link href="/settings" className="lg:hidden" aria-label={`Account menu: ${initials || "?"}`}>
-              <Avatar initials={initials || "?"} accent size={28} />
+            {/* The mobile link shows no text: the initials arrive after the
+                business loads, and a name built from them would change from
+                "?" to the real letters. A person icon and one fixed label keep
+                the accessible name the same in both states. */}
+            <Link href="/settings" className="lg:hidden" aria-label="Account menu">
+              <span
+                className="grid h-7 w-7 place-items-center rounded-full border border-line bg-[var(--surface-2)] text-ink-2"
+                aria-hidden
+              >
+                <UserRound className="h-4 w-4" />
+              </span>
             </Link>
           </div>
         </header>

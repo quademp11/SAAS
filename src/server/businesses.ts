@@ -14,6 +14,7 @@ import { authorize, isRole, permissionsFor, type Permission, type PermissionCont
 const STARTER_CHART = [
   { code: "1000", name: "Cash", type: "asset", normal: "debit" },
   { code: "1010", name: "Bank", type: "asset", normal: "debit" },
+  { code: "1020", name: "Wallet", type: "asset", normal: "debit" },
   { code: "1100", name: "Accounts receivable", type: "asset", normal: "debit" },
   { code: "1200", name: "Inventory", type: "asset", normal: "debit" },
   { code: "2000", name: "Accounts payable", type: "liability", normal: "credit" },
@@ -119,6 +120,13 @@ export async function createBusiness(
          advance_account_id = (select id from accounts where business_id = $1 and code = '2200'),
          bad_debt_account_id = (select id from accounts where business_id = $1 and code = '6400')
        where id = $1`,
+      [businessId],
+    );
+
+    // The first expense category, so the expense screen is never a dead end.
+    await tx.query(
+      `insert into expense_categories (business_id, name, account_id)
+       values ($1, 'General expenses', (select id from accounts where business_id = $1 and code = '6000'))`,
       [businessId],
     );
 

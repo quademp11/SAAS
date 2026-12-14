@@ -32,6 +32,9 @@ export const PERMISSIONS = [
   "invoices.share",
   "write_off.create",
   "credit_limits.override",
+  "expenses.write",
+  "expenses.approve",
+  "accounts.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -59,6 +62,9 @@ export const ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
     "invoices.share",
     "write_off.create",
     "credit_limits.override",
+    "expenses.write",
+    "expenses.approve",
+    "accounts.manage",
   ],
   sales: [
     "business.read",
@@ -204,6 +210,34 @@ export const ENDPOINT_POLICIES = {
   "GET /api/businesses/:businessId/credit-notes/:creditNoteId/pdf": "business.read",
 
   "GET /api/businesses/:businessId/reconciliation": "ledger.read",
+
+  "GET /api/businesses/:businessId/expenses": "business.read",
+  "POST /api/businesses/:businessId/expenses": "expenses.write",
+  "GET /api/businesses/:businessId/expenses/export": "export.data",
+  "GET /api/businesses/:businessId/expenses/settings": "settings.read",
+  "PATCH /api/businesses/:businessId/expenses/settings": "settings.update",
+  "POST /api/businesses/:businessId/expenses/recurring/run": null,
+  "GET /api/businesses/:businessId/expenses/:expenseId": "business.read",
+  "POST /api/businesses/:businessId/expenses/:expenseId/approve": "expenses.approve",
+  "POST /api/businesses/:businessId/expenses/:expenseId/reject": "expenses.approve",
+  "POST /api/businesses/:businessId/expenses/:expenseId/reverse": "expenses.write",
+  "GET /api/businesses/:businessId/expenses/:expenseId/attachments": "business.read",
+  "POST /api/businesses/:businessId/expenses/:expenseId/attachments": "expenses.write",
+  "GET /api/businesses/:businessId/expenses/:expenseId/attachments/:attachmentId": "business.read",
+
+  "GET /api/businesses/:businessId/expense-categories": "business.read",
+  "POST /api/businesses/:businessId/expense-categories": "expenses.write",
+  "GET /api/businesses/:businessId/expense-templates": "business.read",
+  "POST /api/businesses/:businessId/expense-templates": "expenses.write",
+  "PATCH /api/businesses/:businessId/expense-templates/:templateId": "expenses.write",
+
+  "GET /api/businesses/:businessId/accounts": "business.read",
+  "GET /api/businesses/:businessId/accounts/:accountId/statement": "business.read",
+  "GET /api/businesses/:businessId/accounts/:accountId/export": "export.data",
+  "POST /api/businesses/:businessId/accounts/:accountId/opening-balance": "accounts.manage",
+  "GET /api/businesses/:businessId/account-transfers": "business.read",
+  "POST /api/businesses/:businessId/account-transfers": "accounts.manage",
+
   "GET /api/businesses/:businessId/invoice-settings": "settings.read",
   "PATCH /api/businesses/:businessId/invoice-settings": "settings.update",
 

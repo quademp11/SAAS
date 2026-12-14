@@ -145,6 +145,25 @@ const email = `catalog-${Date.now()}@example.com`;
 const page = await signUpAndSignIn(context, email);
 const businessId = await createBusinessThroughApi(page, "Harbour Catalogue");
 
+await step("account menu", "the mobile account link keeps one name while the business loads", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const loaded = page.waitForResponse(
+    (response) => response.url().includes("/api/onboarding") && response.ok(),
+  );
+  await page.goto(`${base}/customers`, { waitUntil: "domcontentloaded" });
+  const link = page.getByRole("link", { name: "Account menu", exact: true });
+  await link.waitFor();
+  assert.equal(await link.getAttribute("aria-label"), "Account menu", "the loading label changed");
+  await loaded;
+  await page.waitForTimeout(300);
+  assert.equal(
+    await link.getAttribute("aria-label"),
+    "Account menu",
+    "the label changed once the business loaded",
+  );
+  await page.setViewportSize({ width: 1440, height: 960 });
+});
+
 await step("customers", "a custom field is created and used on a customer", async () => {
   const field = await page.request.post(`${base}/api/businesses/${businessId}/fields`, {
     data: { entity: "customer", label: "Loyalty tier", kind: "select", options: ["Gold", "Silver"] },

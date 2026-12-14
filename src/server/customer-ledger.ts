@@ -6,6 +6,16 @@
  * (credit). An unallocated payment or a credit note above what the customer
  * owed therefore shows as an account in credit, and the figure here matches the
  * sum still open on the invoice list minus what was written off.
+ *
+ * Relation to the accounts, for the reconciliation:
+ *
+ *   customer net balance = receivable (1100) − customer credits (2200)
+ *
+ * `customerCreditMinor` is the negative balance of this one customer. It stays
+ * zero while the advance is smaller than the debt, because the statement nets
+ * the advance into the positive balance. The business-wide credit account is
+ * the amount to subtract; the test asserts this formula, not a remembered
+ * figure.
  */
 
 import { formatMoney } from "@/domain/money";

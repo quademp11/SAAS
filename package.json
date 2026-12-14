@@ -26,6 +26,7 @@
     "test:wizard": "bun scripts/wizard-e2e.mjs",
     "test:catalog": "bun scripts/catalog-e2e.mjs",
     "test:ledger": "bun scripts/ledger-review.mjs",
+    "test:expenses": "bun scripts/expenses-review.mjs",
     "test:sales": "bun scripts/sales-e2e.mjs",
     "test:a11y": "bun scripts/a11y.mjs",
     "test:a11y:account": "bun scripts/account-audit.mjs",

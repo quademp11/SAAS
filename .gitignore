@@ -71,3 +71,4 @@ scratch/
 # generated screenshots (CI uploads them as an artifact)
 docs/wizard-screens/
 docs/catalog-screens/
+.data/

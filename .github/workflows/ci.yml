@@ -220,6 +220,15 @@ jobs:
           EMAIL_CRON_SECRET: ci-email-cron-secret
         run: bun run test:ledger
 
+      # Signed-in axe, keyboard and screenshots of the expense list and the
+      # account screens, plus the four files the accountant opens by hand.
+      - name: Expenses and accounts review
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:expenses
+
       - name: Auth journey click-through
         env:
           SHOT_BASE: http://127.0.0.1:3100

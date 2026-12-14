@@ -118,6 +118,15 @@ describe("role permission matrix", () => {
     "POST /api/businesses/:businessId/views",
     "DELETE /api/businesses/:businessId/views/:viewId",
     "GET /api/businesses/:businessId/checklist",
+    "GET /api/businesses/:businessId/expenses",
+    "GET /api/businesses/:businessId/expenses/:expenseId",
+    "GET /api/businesses/:businessId/expenses/:expenseId/attachments",
+    "GET /api/businesses/:businessId/expenses/:expenseId/attachments/:attachmentId",
+    "GET /api/businesses/:businessId/expense-categories",
+    "GET /api/businesses/:businessId/expense-templates",
+    "GET /api/businesses/:businessId/accounts",
+    "GET /api/businesses/:businessId/accounts/:accountId/statement",
+    "GET /api/businesses/:businessId/account-transfers",
     ...INVOICE_READS,
   ];
   const CUSTOMER_WRITES: EndpointKey[] = [
@@ -148,6 +157,27 @@ describe("role permission matrix", () => {
     "POST /api/businesses/:businessId/customers/:customerId/write-offs/:writeOffId/reverse",
   ];
   const REMINDER: EndpointKey = "POST /api/businesses/:businessId/customers/:customerId/reminder";
+  const EXPENSE_WRITES: EndpointKey[] = [
+    "POST /api/businesses/:businessId/expenses",
+    "POST /api/businesses/:businessId/expenses/:expenseId/reverse",
+    "POST /api/businesses/:businessId/expenses/:expenseId/attachments",
+    "POST /api/businesses/:businessId/expense-categories",
+    "POST /api/businesses/:businessId/expense-templates",
+    "PATCH /api/businesses/:businessId/expense-templates/:templateId",
+  ];
+  const EXPENSE_APPROVALS: EndpointKey[] = [
+    "POST /api/businesses/:businessId/expenses/:expenseId/approve",
+    "POST /api/businesses/:businessId/expenses/:expenseId/reject",
+  ];
+  const ACCOUNT_WRITES: EndpointKey[] = [
+    "POST /api/businesses/:businessId/accounts/:accountId/opening-balance",
+    "POST /api/businesses/:businessId/account-transfers",
+  ];
+  const EXPENSE_EXPORTS: EndpointKey[] = [
+    "GET /api/businesses/:businessId/expenses/export",
+    "GET /api/businesses/:businessId/accounts/:accountId/export",
+  ];
+  const EXPENSE_SETTINGS: EndpointKey = "GET /api/businesses/:businessId/expenses/settings";
 
   const allowedFor: Record<Role, EndpointKey[]> = {
     owner: endpoints,
@@ -164,6 +194,11 @@ describe("role permission matrix", () => {
       LEDGER_POST,
       ...WRITE_OFFS,
       REMINDER,
+      ...EXPENSE_WRITES,
+      ...EXPENSE_APPROVALS,
+      ...ACCOUNT_WRITES,
+      ...EXPENSE_EXPORTS,
+      EXPENSE_SETTINGS,
       "POST /api/businesses/:businessId/credit-notes",
       "GET /api/businesses/:businessId/members",
       "GET /api/businesses/:businessId/trial-balance",
@@ -178,6 +213,7 @@ describe("role permission matrix", () => {
       ...INVOICE_SHARE,
       EXPORT,
       STATEMENT_EXPORT,
+      ...EXPENSE_EXPORTS,
       REMINDER,
       "GET /api/businesses/:businessId/members",
     ],
@@ -186,6 +222,7 @@ describe("role permission matrix", () => {
       ...INVOICE_SHARE,
       EXPORT,
       STATEMENT_EXPORT,
+      ...EXPENSE_EXPORTS,
       ...WRITE_OFFS,
       REMINDER,
       "POST /api/businesses/:businessId/credit-notes",
