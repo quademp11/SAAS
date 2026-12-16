@@ -39,7 +39,7 @@ export const taxSummaryReport = defineReport<TaxSummaryRow>({
     { key: "line", label: "Line", kind: "text", width: 180 },
     { key: "amount", label: "Amount", kind: "money" },
     { key: "treatment", label: "Treatment", kind: "text", width: 76 },
-    { key: "detail", label: "Detail", kind: "text", width: 200 },
+    { key: "detail", label: "Detail", kind: "text", width: 260 },
   ],
   totals: [],
   run: async ({ tx, businessId, period }) => {
@@ -92,28 +92,28 @@ export const taxSummaryReport = defineReport<TaxSummaryRow>({
         line: "Output tax collected",
         amount: outputTax.toString(),
         treatment: "Tax payable",
-        detail: "Tax charged on invoices less credit notes in the period",
+        detail: "Invoices minus credit notes in the period",
       },
       {
         key: "input_tax",
         line: "Recoverable input tax",
         amount: inputTax.toString(),
         treatment: "Tax payable",
-        detail: "Purchase tax reclaimed on posted expenses in the period",
+        detail: "Reclaimed purchase tax on posted expenses",
       },
       {
         key: "other_movements",
         line: "Other tax account movements",
         amount: other.toString(),
         treatment: "Tax payable",
-        detail: "Journal entries outside invoices, credit notes and expenses",
+        detail: "Other journal entries on the tax account",
       },
       {
         key: "net_tax",
         line: "Net tax payable for the period",
         amount: netMovement.toString(),
         treatment: "Net",
-        detail: "Output tax minus recoverable input tax, plus other movements",
+        detail: "Output tax minus input tax, plus other",
       },
       {
         key: "tax_balance",
@@ -127,7 +127,7 @@ export const taxSummaryReport = defineReport<TaxSummaryRow>({
         line: "Non-recoverable tax (an expense)",
         amount: nonRecoverable.toString(),
         treatment: "Expense",
-        detail: "Purchase tax that cannot be reclaimed; already inside expense categories",
+        detail: "Not reclaimed; already inside expense categories",
       },
     ];
 

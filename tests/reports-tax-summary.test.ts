@@ -89,7 +89,7 @@ describe("the tax summary report", () => {
       "Output tax collected",
       "4.00",
       "Tax payable",
-      "Tax charged on invoices less credit notes in the period",
+      "Invoices minus credit notes in the period",
     ]);
     expect(row(result, "Recoverable input tax").slice(0, 3)).toEqual(["Recoverable input tax", "5.00", "Tax payable"]);
     expect(row(result, "Other tax account movements").slice(0, 3)).toEqual([

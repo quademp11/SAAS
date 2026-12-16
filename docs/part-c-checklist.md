@@ -50,7 +50,7 @@ Tick an item only when its work is done and checked.
 - [x] Tax summary report
 - [x] Account balances overview report
 - [x] Dashboard built from the same report functions
-- [ ] Reconciliation tests as specified before
+- [x] Reconciliation tests as specified before
 
 ## PART C3: quality
 
