@@ -229,6 +229,25 @@ jobs:
           EMAIL_CRON_SECRET: ci-email-cron-secret
         run: bun run test:expenses
 
+      # Signed-in axe, keyboard and screenshots of the dashboard and every
+      # report screen, plus every report's Excel and PDF saved for review.
+      - name: Reports and dashboard review
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:reports
+
+      # A month of mixed activity in a New York business: every report and the
+      # dashboard reconcile, exports read back equal the screen, and a second
+      # business is refused every report route.
+      - name: Reports mixed-activity end-to-end
+        env:
+          SHOT_BASE: http://127.0.0.1:3100
+          EMAIL_OUTBOX_DIR: /tmp/outbox
+          EMAIL_CRON_SECRET: ci-email-cron-secret
+        run: bun run test:reports-e2e
+
       - name: Auth journey click-through
         env:
           SHOT_BASE: http://127.0.0.1:3100

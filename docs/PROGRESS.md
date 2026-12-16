@@ -1,5 +1,97 @@
 # Progress
 
+## Part C2: remaining reports and dashboard — 16 December 2026
+
+**Status:** all 9 Part C2 checklist items are done and ticked in
+`docs/part-c-checklist.md`. Part C3 was not started.
+
+### What is built
+
+- **Profit and loss** (accrual): revenue from finalized invoices minus credit
+  notes; cost of goods sold only where a product cost exists (migration
+  `0015_reporting.sql` adds Inventory `1200` and cost snapshots on invoice and
+  credit-note lines, reversed in the same journal entry); expenses by category
+  plus a row for any ledger account without an expense category, so total
+  expenses equal the journal. When any line lacks cost, the report says
+  "cost of goods missing for N items" and shows no margin percentage.
+- **Other reports**: expense summary by category (with a tax-treatment filter
+  and reversals), tax summary (output tax, recoverable input tax, other
+  movements, net, tax-account balance and non-recoverable tax as an expense),
+  account balances from the journal, and overdue invoices.
+- **Dashboard** (`/dashboard`): sales today, sales this month, receivables,
+  cash and bank, expenses this month and overdue invoices, all built from the
+  same report functions as the report screens; a new-business empty state;
+  sales/viewer roles see sales, receivables and overdue only; a job warning
+  comes from active `expense_templates` with failures or a due run date.
+- **Report screens and routes**: `/reports/[reportId]` with period presets,
+  custom dates, previous-period comparison, report filters, totals, drill-down
+  to invoices/credit notes (sales) or open documents (ageing), saved filters
+  through the `views` screen `reports`, and Excel/PDF buttons. API routes cover
+  the list, screen result, export, drill-down and dashboard. Exports require
+  `export.data`, use the same runner result as the screen, and write a
+  `report.export` audit row.
+- **Permissions, isolation and copy**: every new route has an
+  `ENDPOINT_POLICIES` entry and a policy-table test; sales/viewer restrictions
+  and second-business denial are tested on every report, export, drill-down
+  and dashboard route; report/dashboard copy uses translation keys in
+  `src/lib/i18n.ts` and the brand guard passes.
+- **Reconciliation tests that fail the build** (`reconciliation-c2.ts`): P&L
+  equals the journal, tax summary equals tax accounts, account balances equal
+  journal balances, trial balance sums to zero, dashboard numbers equal the
+  reports, and route-level tests read every Excel/PDF export back against the
+  screen.
+
+### Verified
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass |
+| `bun run test:brand` | pass |
+| `bun run build` | pass (production env gate values, clean `.next`) |
+| `bun test tests/reports-routes.test.ts tests/reports-i18n.test.ts` (PGlite) | 7 pass |
+| `bun run test:pg` focused report files (real PostgreSQL, 8 files) | 21 pass |
+| `bun run test:pg tests/permissions.test.ts tests/report-export.test.ts tests/reports-framework.test.ts` (real PostgreSQL) | 22 pass |
+| `bun run test:reports-e2e` (production server, America/New_York mixed month) | pass: 7 reports reconciled, 14 exports read back equal the screen, dashboard matched, second business refused and saw nothing |
+| `bun run test:reports` (signed-in browser review) | pass: 50 screenshots (dashboard + 7 reports at 390/820/1440 light/dark, plus 2 drill-downs), 0 axe findings, keyboard clean, empty dashboard state checked; exports saved in `docs/statements/reports/` |
+
+### Screenshot review (all 50 opened and checked)
+
+- **Dashboard** at 390/820/1440, light and dark: figures, job warning, setup
+  panel and quick links read cleanly; the job warning was squeezed into a
+  narrow column on phones and was fixed to stack below `sm`.
+- **Sales summary and receivables ageing**: cards below 1024 px and full tables
+  at 1440; drill-down panels at 1440 light/dark show the documents and signed
+  total. A credit note is now shown with a minus sign (`-105.00`).
+- **Profit and loss**: shows the missing-cost detail in the rows, notes and
+  details, with no margin percentage; ledger-only Bad debts appears as its own
+  row.
+- **Expense summary, tax summary, account balances, overdue invoices**: totals,
+  filters, notes and cards/tables are readable in both themes. Empty "Total"
+  rows on P&L, tax summary and account balances were removed.
+- **Fixes from the review**: the 820 px table clipping was replaced by cards
+  below `lg`; dashboard metric links lost their mismatched `aria-label` (axe
+  failure) in favour of a visually hidden "Open …" phrase; focus rings were
+  cleared before screenshots; the generated timestamp is now formatted in the
+  business time zone, not the device time zone.
+
+### Not verified
+
+- **PDFs were read back as text and compared with the screen; they were not
+  opened in a viewer by eye.** There is no C3 render check for clipped text,
+  page numbers or brand header/footer yet; the existing exporter can still
+  truncate long cell text with an ellipsis.
+- **Part C3 is not started**: no job-status endpoint or scheduler runbook,
+  performance tests, streamed exports, or other C3 items. The dashboard job
+  warning reads only the existing `expense_templates` fields.
+- **The full test suite was not run locally on this pass** (focused report,
+  permission, export and framework tests passed on PGlite and real
+  PostgreSQL); CI runs the full suite after the push.
+- **The local review/E2E run used a throwaway PostgreSQL cluster in the system
+  temp folder** because the project `.devdb` cluster was not running after the
+  runner interruption; the project database was left untouched.
+- **CI for this push is checked once after pushing** and recorded in the final
+  report if it answers.
+
 ## Part C1: reporting foundations — 16 December 2026
 
 **Status:** all 28 Part C1 checklist items are done and ticked in

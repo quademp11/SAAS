@@ -142,6 +142,10 @@ export async function buildSession(browser, options = {}) {
   };
   await sessionApi(context, `/api/onboarding/${businessId}/complete`, onboarding);
 
+  if (options.empty) {
+    return { email, businessId, businessName, customerId: null, otherCustomerId: null, invoiceId: null, methodId: null, context };
+  }
+
   const customers = await scoped(context, businessId, "GET", "/api/businesses/" + businessId + "/customers");
   let customerId = customers.customers?.[0]?.id;
   if (!customerId) {

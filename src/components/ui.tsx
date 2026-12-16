@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentPropsWithoutRef,
   type InputHTMLAttributes,
   type ReactNode,
   type RefObject,
@@ -116,13 +117,16 @@ export function Card({
   className,
   pad = true,
   hover,
-}: {
-  children: ReactNode;
-  className?: string;
+  ...props
+}: ComponentPropsWithoutRef<"div"> & {
   pad?: boolean;
   hover?: boolean;
 }) {
-  return <div className={cn("card", pad && "card-pad", hover && "card-hover", className)}>{children}</div>;
+  return (
+    <div {...props} className={cn("card", pad && "card-pad", hover && "card-hover", className)}>
+      {children}
+    </div>
+  );
 }
 
 /* ---------------------------------------------------------------- badges */

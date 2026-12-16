@@ -1,0 +1,294 @@
+{
+  "screenshots": 50,
+  "findings": [],
+  "keyboard": [
+    {
+      "screen": "dashboard",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-sales-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-receivables-ageing",
+      "steps": 25,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-profit-loss",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-expense-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-tax-summary",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-account-balances",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-overdue-invoices",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "dashboard",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-sales-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-receivables-ageing",
+      "steps": 25,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-profit-loss",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-expense-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-tax-summary",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-account-balances",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-overdue-invoices",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "dashboard",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-sales-summary",
+      "steps": 38,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-receivables-ageing",
+      "steps": 39,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-profit-loss",
+      "steps": 37,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-expense-summary",
+      "steps": 38,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-tax-summary",
+      "steps": 37,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-account-balances",
+      "steps": 38,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-overdue-invoices",
+      "steps": 37,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "dashboard",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-sales-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-receivables-ageing",
+      "steps": 25,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-profit-loss",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-expense-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-tax-summary",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-account-balances",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-overdue-invoices",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "dashboard",
+      "steps": 33,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-sales-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-receivables-ageing",
+      "steps": 25,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-profit-loss",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-expense-summary",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-tax-summary",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-account-balances",
+      "steps": 24,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-overdue-invoices",
+      "steps": 23,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "dashboard",
+      "steps": 40,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-sales-summary",
+      "steps": 38,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-receivables-ageing",
+      "steps": 39,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-profit-loss",
+      "steps": 37,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-expense-summary",
+      "steps": 38,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-tax-summary",
+      "steps": 37,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-account-balances",
+      "steps": 38,
+      "missingIndicator": [],
+      "offscreen": []
+    },
+    {
+      "screen": "report-overdue-invoices",
+      "steps": 37,
+      "missingIndicator": [],
+      "offscreen": []
+    }
+  ]
+}

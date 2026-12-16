@@ -366,9 +366,10 @@ describe("report and dashboard API routes", () => {
 
     const june10Response = await drill("sales_summary", "2026-06-10");
     const june10Body = (await june10Response.json()) as {
-      drillDown: { documents: { kind: string; amountMinor: string }[]; totalMinor: string };
+      drillDown: { documents: { kind: string; amountMinor: string; amountLabel: string }[]; totalMinor: string };
     };
     expect(june10Body.drillDown.documents.map((doc) => [doc.kind, doc.amountMinor])).toEqual([["credit_note", "10500"]]);
+    expect(june10Body.drillDown.documents[0]!.amountLabel).toBe("-105.00");
     expect(june10Body.drillDown.totalMinor).toBe("-10500");
     expect(june10[9]!.numeric).toBe(-105);
 

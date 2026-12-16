@@ -23,7 +23,7 @@ export type DrillDownDocument = {
   date: string;
   dueDate: string | null;
   party: string;
-  /** Positive document amount in minor units. */
+  /** Positive document amount in minor units; the label is signed for credit notes. */
   amountMinor: string;
   amountLabel: string;
   href: string | null;
@@ -129,7 +129,7 @@ async function salesDrillDown(
       dueDate: null,
       party: String(credit.party),
       amountMinor: amount.toString(),
-      amountLabel: formatMoney(amount, report.currency),
+      amountLabel: formatMoney(-amount, report.currency),
       href: null,
     });
   }

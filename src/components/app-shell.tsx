@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeftRight,
+  BarChart3,
   Bell,
   Building2,
   ChevronDown,
@@ -96,6 +97,13 @@ const commands: CommandItem[] = [
   { label: "Suppliers", hint: "Who you buy from", href: "/suppliers", icon: Building2 },
   { label: "Expenses", hint: "Money that went out", href: "/expenses", icon: ReceiptText },
   { label: "Accounts", hint: "Cash, bank and wallet", href: "/accounts", icon: Wallet },
+  { label: tText("reports.nav.sales_summary"), hint: "Sales report", href: "/reports/sales_summary", icon: BarChart3 },
+  { label: tText("reports.nav.receivables_ageing"), hint: "What customers owe", href: "/reports/receivables_ageing", icon: BarChart3 },
+  { label: tText("reports.nav.profit_loss"), hint: "Revenue, cost and expenses", href: "/reports/profit_loss", icon: BarChart3 },
+  { label: tText("reports.nav.expense_summary"), hint: "Spending by category", href: "/reports/expense_summary", icon: BarChart3 },
+  { label: tText("reports.nav.tax_summary"), hint: "Output and input tax", href: "/reports/tax_summary", icon: BarChart3 },
+  { label: tText("reports.nav.account_balances"), hint: "Balances from the journal", href: "/reports/account_balances", icon: BarChart3 },
+  { label: tText("reports.nav.overdue_invoices"), hint: "Invoices past their due date", href: "/reports/overdue_invoices", icon: BarChart3 },
   { label: "Import", hint: "CSV or Excel", href: "/import", icon: FileUp },
   { label: "Plans and pricing", hint: "Subscription", href: "/pricing", icon: ReceiptText },
 ];
@@ -276,6 +284,18 @@ const navGroups = [
       { href: "/accounts", label: tText("nav.accounts"), icon: Wallet },
       { href: "/import", label: tText("nav.import"), icon: FileUp },
       { href: "/pricing", label: "Plan & billing", icon: Wallet },
+    ],
+  },
+  {
+    label: tText("nav.reports"),
+    items: [
+      { href: "/reports/sales_summary", label: tText("reports.nav.sales_summary"), icon: BarChart3 },
+      { href: "/reports/receivables_ageing", label: tText("reports.nav.receivables_ageing"), icon: BarChart3 },
+      { href: "/reports/profit_loss", label: tText("reports.nav.profit_loss"), icon: BarChart3 },
+      { href: "/reports/expense_summary", label: tText("reports.nav.expense_summary"), icon: BarChart3 },
+      { href: "/reports/tax_summary", label: tText("reports.nav.tax_summary"), icon: BarChart3 },
+      { href: "/reports/account_balances", label: tText("reports.nav.account_balances"), icon: BarChart3 },
+      { href: "/reports/overdue_invoices", label: tText("reports.nav.overdue_invoices"), icon: BarChart3 },
     ],
   },
 ];
