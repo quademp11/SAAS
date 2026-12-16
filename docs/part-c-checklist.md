@@ -17,7 +17,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Date presets: custom
 - [x] Compare with previous period
 - [x] Test: 23:50 local sales
-- [ ] Test: month boundary
+- [x] Test: month boundary
 - [ ] Test: year boundary
 - [ ] Test: daylight-saving zones
 - [ ] Test: 0-decimal currency

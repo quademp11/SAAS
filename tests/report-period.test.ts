@@ -298,3 +298,26 @@ describe("a sale at 23:50 local time", () => {
     expect(daysBetween(july.from, saleDate)).toBeLessThan(0);
   });
 });
+
+describe("month boundaries", () => {
+  test("the last day of a month and the first day of the next month are separate periods", () => {
+    const endJune = resolvePreset({ preset: "this_month", today: "2026-06-30" });
+    const startJuly = resolvePreset({ preset: "this_month", today: "2026-07-01" });
+    expect(endJune).toMatchObject({ from: "2026-06-01", to: "2026-06-30" });
+    expect(startJuly).toMatchObject({ from: "2026-07-01", to: "2026-07-31" });
+    expect(daysBetween(endJune.to, startJuly.from)).toBe(1);
+
+    // On the first of the month, yesterday and last month are both the old month.
+    expect(resolvePreset({ preset: "yesterday", today: "2026-07-01" })).toMatchObject({
+      from: "2026-06-30",
+      to: "2026-06-30",
+    });
+    expect(resolvePreset({ preset: "last_month", today: "2026-07-01" })).toMatchObject({
+      from: "2026-06-01",
+      to: "2026-06-30",
+    });
+    // A custom range that ends on the last day does not leak into the next month.
+    const custom = resolvePreset({ preset: "custom", today: "2026-07-01", from: "2026-06-01", to: "2026-06-30" });
+    expect(daysBetween(custom.to, "2026-07-01")).toBe(1);
+  });
+});
