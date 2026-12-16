@@ -2,9 +2,12 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { localDateIn } from "../src/domain/report-period";
 import type { InvoiceLineInput } from "../src/domain/invoice";
 import { createCreditNote } from "../src/server/credit-notes";
+import { recordOpeningBalance, writeOffCustomer } from "../src/server/customer-ledger-actions";
 import { withTenant, type Db } from "../src/server/db";
 import { createDraft, finalizeInvoice } from "../src/server/invoices";
+import { createPayment, listPaymentMethods } from "../src/server/payments";
 import type { PermissionContext } from "../src/server/rbac";
+import { receivablesAgeingReport } from "../src/server/reports/receivables-ageing";
 import { runReport } from "../src/server/reports/runner";
 import { salesSummaryReport } from "../src/server/reports/sales-summary";
 import { freshDatabase } from "./support/db";
@@ -152,5 +155,120 @@ describe("the sales summary report", () => {
     expect(july.rows).toEqual([]);
     expect(july.totals[1]!.text).toBe("0");
     expect(july.totals[4]!.text).toBe("0.00");
+  });
+});
+
+async function addCustomer(db: Db, ctx: PermissionContext, businessId: string, name: string): Promise<string> {
+  const rows = await withTenant(db, ctx, (tx) =>
+    tx.query<{ id: string }>(
+      `insert into customers (business_id, name, phone, email) values ($1, $2, '', '') returning id`,
+      [businessId, name],
+    ),
+  );
+  return rows[0]!.id;
+}
+
+async function sellWithDue(
+  db: Db,
+  ctx: PermissionContext,
+  customerId: string | null,
+  issueDate: string,
+  dueDate: string | null,
+  amountMinor: number,
+): Promise<string> {
+  const draft = await createDraft(db, ctx, {
+    customerId,
+    issueDate,
+    dueDate,
+    lines: [{ quantity: "1", unitPriceMinor: BigInt(amountMinor), taxRateBp: 0, taxName: "" }],
+  });
+  return (await finalizeInvoice(db, ctx, draft.id)).id;
+}
+
+describe("the receivables ageing report", () => {
+  test("buckets each customer's open items as of the period end and keeps later documents out", async () => {
+    const { db, ctx, businessId, customerId: amina } = await setup("Ageing Co");
+    const beta = await addCustomer(db, ctx, businessId, "Beta Stores");
+
+    // Amina: an opening balance aged from April, two invoices and a write-off.
+    await recordOpeningBalance(db, ctx, amina, {
+      amountMinor: 30000n,
+      asOfDate: "2026-04-01",
+      reason: "Notebook balance",
+    });
+    await sellWithDue(db, ctx, amina, "2026-07-01", "2026-07-10", 100000);
+    await sellWithDue(db, ctx, amina, "2026-07-10", "2026-08-01", 50000);
+    await writeOffCustomer(db, ctx, amina, {
+      amountMinor: 20000n,
+      writtenOffOn: "2026-07-14",
+      reason: "Uncollectable part",
+    });
+
+    // Beta: three invoices in three buckets. One is paid after the as-of date,
+    // so it must still be open in a report as of 15 July.
+    const beta1 = await sellWithDue(db, ctx, beta, "2026-05-15", "2026-06-01", 40000);
+    await sellWithDue(db, ctx, beta, "2026-04-20", "2026-05-01", 25000);
+    await sellWithDue(db, ctx, beta, "2026-03-01", "2026-03-01", 15000);
+    const methods = await listPaymentMethods(db, ctx);
+    await createPayment(db, ctx, {
+      methodId: methods[0]!.id,
+      amountMinor: 40000n,
+      customerId: beta,
+      paidOn: "2026-07-20",
+      allocations: [{ invoiceId: beta1, amountMinor: 40000n }],
+    });
+
+    // A walk-in invoice (no customer) due today, and an invoice dated after as-of.
+    await sellWithDue(db, ctx, null, "2026-07-15", null, 10000);
+    await sellWithDue(db, ctx, amina, "2026-07-20", "2026-07-20", 9900);
+
+    const result = await runReport(db, ctx, receivablesAgeingReport, {
+      preset: "custom",
+      from: "2026-07-01",
+      to: "2026-07-15",
+      now: new Date("2026-07-15T10:00:00Z"),
+    });
+
+    expect(result.id).toBe("receivables_ageing");
+    expect(result.columns.map((column) => column.label)).toEqual([
+      "Customer",
+      "Current",
+      "1-30 days",
+      "31-60 days",
+      "61-90 days",
+      "Over 90 days",
+      "Total",
+    ]);
+    expect(result.rows.map((row) => row.map((cell) => cell.text))).toEqual([
+      ["(No customer)", "100.00", "0.00", "0.00", "0.00", "0.00", "100.00"],
+      ["Beta Stores", "0.00", "0.00", "400.00", "250.00", "150.00", "800.00"],
+      ["Report Customer", "500.00", "800.00", "0.00", "0.00", "300.00", "1,600.00"],
+    ]);
+    expect(result.totals.map((cell) => cell.text)).toEqual([
+      "",
+      "600.00",
+      "800.00",
+      "400.00",
+      "250.00",
+      "450.00",
+      "2,500.00",
+    ]);
+    expect(result.notes[0]).toContain("as of 2026-07-15");
+
+    // Moving the as-of date past the payment and the later invoice brings them in.
+    const later = await runReport(db, ctx, receivablesAgeingReport, {
+      preset: "custom",
+      from: "2026-07-01",
+      to: "2026-07-20",
+      now: new Date("2026-07-20T10:00:00Z"),
+    });
+    const betaRow = later.rows.find((row) => row[0]!.text === "Beta Stores")!;
+    expect(betaRow[3]!.text).toBe("0.00");
+    expect(betaRow[6]!.text).toBe("400.00");
+    const aminaRow = later.rows.find((row) => row[0]!.text === "Report Customer")!;
+    // Current is 500.00 + the 99.00 invoice dated 20 July.
+    expect(aminaRow[1]!.text).toBe("599.00");
+    expect(aminaRow[2]!.text).toBe("800.00");
+    expect(aminaRow[6]!.text).toBe("1,699.00");
   });
 });

@@ -33,7 +33,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 
 ### Reports
 - [x] Sales summary report
-- [ ] Receivables ageing report
+- [x] Receivables ageing report
 
 ### Reconciliation tests that fail the build
 - [ ] Sales report equals invoices minus credit notes
