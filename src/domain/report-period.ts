@@ -127,6 +127,10 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
   switch (preset) {
     case "today":
       return { preset, label: "Today", from: today, to: today, today };
+    case "yesterday": {
+      const date = addDays(today, -1);
+      return { preset, label: "Yesterday", from: date, to: date, today };
+    }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }

@@ -8,7 +8,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Business time zone
 - [x] Fiscal year start
 - [x] Date presets: today
-- [ ] Date presets: yesterday
+- [x] Date presets: yesterday
 - [ ] Date presets: this week
 - [ ] Date presets: this month
 - [ ] Date presets: last month

@@ -103,4 +103,20 @@ describe("date presets", () => {
       to: "2026-06-15",
     });
   });
+
+  test("yesterday steps back one calendar day, across month and year starts", () => {
+    expect(resolvePreset({ preset: "yesterday", today: "2026-06-15" })).toMatchObject({
+      label: "Yesterday",
+      from: "2026-06-14",
+      to: "2026-06-14",
+    });
+    expect(resolvePreset({ preset: "yesterday", today: "2026-03-01" })).toMatchObject({
+      from: "2026-02-28",
+      to: "2026-02-28",
+    });
+    expect(resolvePreset({ preset: "yesterday", today: "2027-01-01" })).toMatchObject({
+      from: "2026-12-31",
+      to: "2026-12-31",
+    });
+  });
 });
