@@ -182,6 +182,12 @@ export const ENDPOINT_POLICIES = {
   "POST /api/businesses/:businessId/views": "business.read",
   "DELETE /api/businesses/:businessId/views/:viewId": "business.read",
 
+  "GET /api/businesses/:businessId/dashboard": "business.read",
+  "GET /api/businesses/:businessId/reports": "business.read",
+  "GET /api/businesses/:businessId/reports/:reportId": "business.read",
+  "GET /api/businesses/:businessId/reports/:reportId/export": "export.data",
+  "GET /api/businesses/:businessId/reports/:reportId/drilldown": "business.read",
+
   "GET /api/businesses/:businessId/members": "member.read",
   "POST /api/businesses/:businessId/members": "member.invite",
   "PATCH /api/businesses/:businessId/members/:userId": "member.role.change",

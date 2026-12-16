@@ -8,11 +8,11 @@ import { withTenant, type Db } from "./db";
 import { NotFoundError, ValidationError } from "./errors";
 import type { PermissionContext } from "./rbac";
 
-export type SavedScreen = "customers" | "products" | "suppliers";
+export type SavedScreen = "customers" | "products" | "suppliers" | "reports";
 export type SavedView = { id: string; screen: SavedScreen; name: string; query: Record<string, string>; createdAt: string };
 
 export function isSavedScreen(value: string): value is SavedScreen {
-  return ["customers", "products", "suppliers"].includes(value);
+  return ["customers", "products", "suppliers", "reports"].includes(value);
 }
 
 export function cleanViewQuery(input: unknown): Record<string, string> {

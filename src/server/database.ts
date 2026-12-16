@@ -13,3 +13,8 @@ export function database(): Db {
   }
   return instance;
 }
+
+/** Point route handlers at a test database. Call with null to restore the pool. */
+export function setDatabaseForTests(db: Db | null): void {
+  instance = db;
+}

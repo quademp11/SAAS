@@ -6,8 +6,9 @@
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
+import { recordAudit } from "./audit";
 import { authorize, type PermissionContext } from "./rbac";
-import type { Db } from "./db";
+import { withTenant, type Db } from "./db";
 import { ValidationError } from "./errors";
 import type { ReportDefinition, ReportRow } from "./reports/definition";
 import { runReport, type ReportResult, type RunReportOptions } from "./reports/runner";
@@ -250,6 +251,24 @@ export async function exportReport<Row extends ReportRow>(
   if (format !== "pdf" && format !== "xlsx") throw new ValidationError("Format must be pdf or xlsx");
   const result = await runReport(db, context, definition, options);
   const bytes = format === "xlsx" ? reportToXlsx(result) : await reportToPdf(result);
+  await withTenant(db, context, (tx) =>
+    recordAudit(tx, {
+      businessId: context.businessId,
+      actorUserId: context.userId,
+      action: "report.export",
+      entity: "report",
+      entityId: null,
+      after: {
+        reportId: result.id,
+        format,
+        preset: result.period.preset,
+        from: result.period.from,
+        to: result.period.to,
+        filters: Object.fromEntries(result.filters.map((filter) => [filter.key, filter.value])),
+        comparePrevious: options.comparePrevious === true,
+      },
+    }),
+  );
   return {
     format,
     filename: reportFilename(result, format),

@@ -117,6 +117,10 @@ describe("role permission matrix", () => {
     "GET /api/businesses/:businessId/views",
     "POST /api/businesses/:businessId/views",
     "DELETE /api/businesses/:businessId/views/:viewId",
+    "GET /api/businesses/:businessId/dashboard",
+    "GET /api/businesses/:businessId/reports",
+    "GET /api/businesses/:businessId/reports/:reportId",
+    "GET /api/businesses/:businessId/reports/:reportId/drilldown",
     "GET /api/businesses/:businessId/checklist",
     "GET /api/businesses/:businessId/expenses",
     "GET /api/businesses/:businessId/expenses/:expenseId",
@@ -178,6 +182,7 @@ describe("role permission matrix", () => {
     "GET /api/businesses/:businessId/accounts/:accountId/export",
   ];
   const EXPENSE_SETTINGS: EndpointKey = "GET /api/businesses/:businessId/expenses/settings";
+  const REPORT_EXPORTS: EndpointKey[] = ["GET /api/businesses/:businessId/reports/:reportId/export"];
 
   const allowedFor: Record<Role, EndpointKey[]> = {
     owner: endpoints,
@@ -198,6 +203,7 @@ describe("role permission matrix", () => {
       ...EXPENSE_APPROVALS,
       ...ACCOUNT_WRITES,
       ...EXPENSE_EXPORTS,
+      ...REPORT_EXPORTS,
       EXPENSE_SETTINGS,
       "POST /api/businesses/:businessId/credit-notes",
       "GET /api/businesses/:businessId/members",
@@ -214,6 +220,7 @@ describe("role permission matrix", () => {
       EXPORT,
       STATEMENT_EXPORT,
       ...EXPENSE_EXPORTS,
+      ...REPORT_EXPORTS,
       REMINDER,
       "GET /api/businesses/:businessId/members",
     ],
@@ -223,6 +230,7 @@ describe("role permission matrix", () => {
       EXPORT,
       STATEMENT_EXPORT,
       ...EXPENSE_EXPORTS,
+      ...REPORT_EXPORTS,
       ...WRITE_OFFS,
       REMINDER,
       "POST /api/businesses/:businessId/credit-notes",

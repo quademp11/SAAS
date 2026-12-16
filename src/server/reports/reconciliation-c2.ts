@@ -567,7 +567,7 @@ export async function assertDashboardReconciles(
 }
 
 /** Read every text string drawn in a PDF made by pdf-lib. */
-function pdfDrawnText(bytes: Uint8Array): string {
+export function pdfDrawnText(bytes: Uint8Array): string {
   const raw = Buffer.from(bytes).toString("latin1");
   const drawn: string[] = [];
   const streamPattern = /(?<!end)stream\r?\n/g;
@@ -601,7 +601,7 @@ function pdfDrawnText(bytes: Uint8Array): string {
   return drawn.join("\n");
 }
 
-function workbookRowsFor(bytes: Uint8Array): unknown[][] {
+export function workbookRowsFor(bytes: Uint8Array): unknown[][] {
   const workbook = XLSX.read(bytes, { type: "array" });
   const sheet = workbook.Sheets[workbook.SheetNames[0]!]!;
   return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" }) as unknown[][];
