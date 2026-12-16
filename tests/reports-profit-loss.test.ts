@@ -100,7 +100,8 @@ describe("profit and loss on an accrual basis", () => {
 
     expect(result.title).toBe("Profit and loss");
     expect(amountOf(result, "Revenue")).toBe("1,300.00");
-    expect(amountOf(result, "Expenses")).toBe("100.00");
+    expect(amountOf(result, "General expenses")).toBe("100.00");
+    expect(amountOf(result, "Total expenses")).toBe("100.00");
     expect(amountOf(result, "Net profit")).toBe("1,200.00");
     expect(result.notes[0]).toContain("Accrual basis");
 
@@ -172,7 +173,7 @@ describe("profit and loss on an accrual basis", () => {
     expect(amountOf(result, "Revenue")).toBe("200.00");
     expect(amountOf(result, "Cost of goods sold")).toBe("60.00");
     expect(amountOf(result, "Gross profit")).toBe("140.00");
-    expect(amountOf(result, "Expenses")).toBe("0.00");
+    expect(amountOf(result, "Total expenses")).toBe("0.00");
     expect(amountOf(result, "Net profit")).toBe("140.00");
 
     const snapshots = await withTenant(db, ctx, (tx) =>
@@ -205,5 +206,87 @@ describe("profit and loss on an accrual basis", () => {
       { code: "1200", balance: "-6000" },
       { code: "5000", balance: "6000" },
     ]);
+  });
+
+  test("expenses are split by category, keep non-recoverable tax in the expense, and match the journal", async () => {
+    const { db, ctx, businessId, cash, general } = await setup("Category P&L Co");
+    const { createExpenseCategory, reverseExpense } = await import("../src/server/expenses");
+    const utilities = await createExpenseCategory(db, ctx, { name: "Utilities" });
+
+    // General: 105.00 with 5.00 recoverable tax -> 100.00 expense.
+    await createExpense(db, ctx, {
+      categoryId: general.id,
+      amountMinor: 10500n,
+      taxRateBp: 500,
+      spentOn: "2026-06-02",
+      payee: "Landlord",
+      accountId: cash,
+    });
+    // General: 21.00 with 1.00 non-recoverable tax -> the whole 21.00 is an expense.
+    await createExpense(db, ctx, {
+      categoryId: general.id,
+      amountMinor: 2100n,
+      taxRateBp: 500,
+      taxRecoverable: false,
+      spentOn: "2026-06-03",
+      payee: "Coffee shop",
+      accountId: cash,
+    });
+    // Utilities: 42.00, plus 21.00 that is reversed in the same month.
+    await createExpense(db, ctx, {
+      categoryId: utilities.id,
+      amountMinor: 4200n,
+      spentOn: "2026-06-04",
+      payee: "Electricity",
+      accountId: cash,
+    });
+    const reversed = await createExpense(db, ctx, {
+      categoryId: utilities.id,
+      amountMinor: 2100n,
+      spentOn: "2026-06-05",
+      payee: "Wrong bill",
+      accountId: cash,
+    });
+    await reverseExpense(db, ctx, reversed.id, { reversedOn: "2026-06-06", reason: "Entered twice" });
+
+    // A manual journal posting to the operating expenses account (50.00) has
+    // no category and must still appear so the total equals the ledger.
+    const accounts = await accountsFor(db, ctx);
+    const operating = accountByCode(accounts, "6000");
+    const { postEntry } = await import("../src/server/ledger");
+    await postEntry(db, ctx, {
+      entryDate: "2026-06-07",
+      memo: "Manual expense adjustment",
+      lines: [
+        { accountId: operating, debitMinor: 5000n, creditMinor: 0n },
+        { accountId: cash, debitMinor: 0n, creditMinor: 5000n },
+      ],
+    });
+
+    const result = await runReport(db, ctx, profitLossReport, {
+      preset: "custom",
+      from: "2026-06-01",
+      to: "2026-06-30",
+      now: new Date("2026-07-05T10:00:00Z"),
+    });
+    expect(amountOf(result, "General expenses")).toBe("121.00");
+    expect(amountOf(result, "Utilities")).toBe("42.00");
+    expect(amountOf(result, "Operating expenses")).toBe("50.00");
+    expect(amountOf(result, "Total expenses")).toBe("213.00");
+    // Revenue is zero here, so the net is the negative of total expenses.
+    expect(amountOf(result, "Net profit")).toBe("-213.00");
+
+    const journal = await withTenant(db, ctx, (tx) =>
+      tx.query<{ expense: string }>(
+        `select coalesce(sum(l.debit_minor - l.credit_minor), 0)::text as expense
+           from journal_lines l
+           join journal_entries e on e.business_id = l.business_id and e.id = l.entry_id
+           join accounts a on a.business_id = l.business_id and a.id = l.account_id
+          where l.business_id = $1 and a.type = 'expense' and a.code <> '5000'
+            and e.entry_date between '2026-06-01' and '2026-06-30'`,
+        [businessId],
+      ),
+    );
+    expect(journal[0]!.expense).toBe("21300");
   });
 });
