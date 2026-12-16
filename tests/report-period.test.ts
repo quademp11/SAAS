@@ -200,4 +200,23 @@ describe("date presets", () => {
       to: "2026-12-31",
     });
   });
+
+  test("fiscal year to date runs from the business's fiscal year start through today", () => {
+    expect(resolvePreset({ preset: "fiscal_year_to_date", today: "2026-06-15", fiscalYearStartMonth: 4 })).toMatchObject({
+      label: "Fiscal year to date",
+      from: "2026-04-01",
+      to: "2026-06-15",
+    });
+    expect(resolvePreset({ preset: "fiscal_year_to_date", today: "2026-02-10", fiscalYearStartMonth: 4 })).toMatchObject({
+      from: "2025-04-01",
+      to: "2026-02-10",
+    });
+    expect(resolvePreset({ preset: "fiscal_year_to_date", today: "2026-02-10", fiscalYearStartMonth: 1 })).toMatchObject({
+      from: "2026-01-01",
+      to: "2026-02-10",
+    });
+    expect(() => resolvePreset({ preset: "fiscal_year_to_date", today: "2026-02-10" })).toThrow(
+      "Fiscal year start month is required",
+    );
+  });
 });

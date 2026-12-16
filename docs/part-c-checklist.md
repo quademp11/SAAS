@@ -13,7 +13,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Date presets: this month
 - [x] Date presets: last month
 - [x] Date presets: this quarter
-- [ ] Date presets: fiscal year to date
+- [x] Date presets: fiscal year to date
 - [ ] Date presets: custom
 - [ ] Compare with previous period
 - [ ] Test: 23:50 local sales

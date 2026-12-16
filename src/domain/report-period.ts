@@ -174,6 +174,13 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
         today,
       };
     }
+    case "fiscal_year_to_date": {
+      if (input.fiscalYearStartMonth === undefined) {
+        throw new Error("Fiscal year start month is required for fiscal year to date");
+      }
+      const bounds = fiscalYearToDate(today, input.fiscalYearStartMonth);
+      return { preset, label: "Fiscal year to date", ...bounds, today };
+    }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }
