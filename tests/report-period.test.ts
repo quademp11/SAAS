@@ -1,5 +1,15 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { addDays, assertTimeZone, daysBetween, fiscalYearBounds, fiscalYearToDate, localDateIn, resolvePreset } from "../src/domain/report-period";
+import {
+  addDays,
+  assertTimeZone,
+  compareWithPrevious,
+  daysBetween,
+  fiscalYearBounds,
+  fiscalYearToDate,
+  localDateIn,
+  previousPeriod,
+  resolvePreset,
+} from "../src/domain/report-period";
 import { withTenant } from "../src/server/db";
 import { businessToday, reportBusiness } from "../src/server/report-business";
 import { freshDatabase } from "./support/db";
@@ -237,5 +247,31 @@ describe("date presets", () => {
     expect(() =>
       resolvePreset({ preset: "custom", today: "2026-06-15", from: "2026-02-30", to: "2026-03-01" }),
     ).toThrow("not a valid calendar date");
+  });
+});
+
+describe("compare with the previous period", () => {
+  test("the previous period has the same length and ends the day before", () => {
+    expect(previousPeriod({ from: "2026-06-01", to: "2026-06-30" })).toEqual({ from: "2026-05-02", to: "2026-05-31" });
+    expect(previousPeriod({ from: "2026-06-15", to: "2026-06-15" })).toEqual({ from: "2026-06-14", to: "2026-06-14" });
+    const comparison = compareWithPrevious({ from: "2026-04-01", to: "2026-06-30" });
+    expect(comparison.current).toEqual({ from: "2026-04-01", to: "2026-06-30" });
+    // April to June is 91 days: December has 31, January 31, February 28, March 31.
+    expect(comparison.previous).toEqual({ from: "2025-12-31", to: "2026-03-31" });
+    expect(comparison.days).toBe(91);
+  });
+
+  test("the previous period crosses year starts and handles leap years", () => {
+    expect(previousPeriod({ from: "2026-01-01", to: "2026-01-31" })).toEqual({ from: "2025-12-01", to: "2025-12-31" });
+    // March 2024 has 31 days; the 31 days before it include 29 leap-year days in February.
+    expect(previousPeriod({ from: "2024-03-01", to: "2024-03-31" })).toEqual({ from: "2024-01-30", to: "2024-02-29" });
+  });
+
+  test("the previous period never overlaps the current one and a backwards range is refused", () => {
+    const current = { from: "2026-03-01", to: "2026-03-31" };
+    const previous = previousPeriod(current);
+    expect(daysBetween(previous.to, current.from)).toBe(1);
+    expect(daysBetween(previous.from, previous.to)).toBe(daysBetween(current.from, current.to));
+    expect(() => previousPeriod({ from: "2026-03-31", to: "2026-03-01" })).toThrow("from date cannot be after");
   });
 });

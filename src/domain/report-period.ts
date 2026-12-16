@@ -196,3 +196,29 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }
 }
+
+/**
+ * The period to compare against: the same number of calendar days, ending the
+ * day before the current period starts. It never overlaps the current period.
+ */
+export function previousPeriod(range: DateRange): DateRange {
+  assertCalendarDate(range.from, "From date");
+  assertCalendarDate(range.to, "To date");
+  const days = daysBetween(range.from, range.to);
+  if (days < 0) throw new Error("The from date cannot be after the to date");
+  const length = days + 1;
+  const to = addDays(range.from, -1);
+  return { from: addDays(to, -(length - 1)), to };
+}
+
+export type PeriodComparison = {
+  current: DateRange;
+  previous: DateRange;
+  /** Number of calendar days in each period. */
+  days: number;
+};
+
+export function compareWithPrevious(range: DateRange): PeriodComparison {
+  const previous = previousPeriod(range);
+  return { current: { from: range.from, to: range.to }, previous, days: daysBetween(range.from, range.to) + 1 };
+}
