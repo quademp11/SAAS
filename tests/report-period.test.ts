@@ -180,4 +180,24 @@ describe("date presets", () => {
       to: "2024-02-29",
     });
   });
+
+  test("this quarter is the three calendar months around today", () => {
+    expect(resolvePreset({ preset: "this_quarter", today: "2026-02-15" })).toMatchObject({
+      label: "This quarter",
+      from: "2026-01-01",
+      to: "2026-03-31",
+    });
+    expect(resolvePreset({ preset: "this_quarter", today: "2026-04-01" })).toMatchObject({
+      from: "2026-04-01",
+      to: "2026-06-30",
+    });
+    expect(resolvePreset({ preset: "this_quarter", today: "2026-09-30" })).toMatchObject({
+      from: "2026-07-01",
+      to: "2026-09-30",
+    });
+    expect(resolvePreset({ preset: "this_quarter", today: "2026-12-31" })).toMatchObject({
+      from: "2026-10-01",
+      to: "2026-12-31",
+    });
+  });
 });

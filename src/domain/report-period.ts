@@ -162,6 +162,18 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
       const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
       return { preset, label: "Last month", ...monthBounds(previous.year, previous.month), today };
     }
+    case "this_quarter": {
+      const year = Number(today.slice(0, 4));
+      const month = Number(today.slice(5, 7));
+      const firstMonth = Math.floor((month - 1) / 3) * 3 + 1;
+      return {
+        preset,
+        label: "This quarter",
+        from: monthBounds(year, firstMonth).from,
+        to: monthBounds(year, firstMonth + 2).to,
+        today,
+      };
+    }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }
