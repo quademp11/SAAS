@@ -90,6 +90,20 @@ export function fiscalYearToDate(today: string, startMonth: number): DateRange {
   return { from: bounds.from, to: today };
 }
 
+function padNumber(value: number, width = 2): string {
+  return String(value).padStart(width, "0");
+}
+
+/** First and last day of a calendar month (month is 1 to 12). */
+export function monthBounds(year: number, month: number): DateRange {
+  if (!Number.isInteger(year) || year < 1900 || year > 9999) throw new Error(`Invalid year: ${year}`);
+  if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error(`Invalid month: ${month}`);
+  const from = `${padNumber(year, 4)}-${padNumber(month)}-01`;
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+  return { from, to: addDays(`${padNumber(nextYear, 4)}-${padNumber(nextMonth)}-01`, -1) };
+}
+
 export const REPORT_PRESETS = [
   "today",
   "yesterday",
@@ -137,6 +151,10 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
       const sinceMonday = (weekday + 6) % 7;
       const from = addDays(today, -sinceMonday);
       return { preset, label: "This week", from, to: addDays(from, 6), today };
+    }
+    case "this_month": {
+      const bounds = monthBounds(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
+      return { preset, label: "This month", ...bounds, today };
     }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);

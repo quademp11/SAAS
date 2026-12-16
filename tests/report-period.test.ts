@@ -140,4 +140,24 @@ describe("date presets", () => {
       to: "2027-01-03",
     });
   });
+
+  test("this month is the first to the last day of the current month", () => {
+    expect(resolvePreset({ preset: "this_month", today: "2026-06-15" })).toMatchObject({
+      label: "This month",
+      from: "2026-06-01",
+      to: "2026-06-30",
+    });
+    expect(resolvePreset({ preset: "this_month", today: "2026-02-10" })).toMatchObject({
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
+    expect(resolvePreset({ preset: "this_month", today: "2024-02-29" })).toMatchObject({
+      from: "2024-02-01",
+      to: "2024-02-29",
+    });
+    expect(resolvePreset({ preset: "this_month", today: "2026-12-31" })).toMatchObject({
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+  });
 });
