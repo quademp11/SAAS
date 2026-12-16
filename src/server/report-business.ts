@@ -12,11 +12,12 @@ export type ReportBusiness = {
   name: string;
   currency: string;
   timezone: string;
+  fiscalYearStartMonth: number;
 };
 
 export async function reportBusiness(tx: Tx, businessId: string): Promise<ReportBusiness> {
-  const rows = await tx.query<{ name: string; currency: string; timezone: string }>(
-    `select name, currency, timezone from businesses where id = $1`,
+  const rows = await tx.query<{ name: string; currency: string; timezone: string; fiscal_year_start_month: number }>(
+    `select name, currency, timezone, fiscal_year_start_month from businesses where id = $1`,
     [businessId],
   );
   const row = rows[0];
@@ -25,6 +26,7 @@ export async function reportBusiness(tx: Tx, businessId: string): Promise<Report
     name: String(row.name),
     currency: String(row.currency).trim(),
     timezone: String(row.timezone),
+    fiscalYearStartMonth: Number(row.fiscal_year_start_month),
   };
 }
 

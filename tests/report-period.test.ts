@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { addDays, assertTimeZone, daysBetween, localDateIn } from "../src/domain/report-period";
+import { addDays, assertTimeZone, daysBetween, fiscalYearBounds, fiscalYearToDate, localDateIn } from "../src/domain/report-period";
 import { withTenant } from "../src/server/db";
 import { businessToday, reportBusiness } from "../src/server/report-business";
 import { freshDatabase } from "./support/db";
@@ -56,5 +56,40 @@ describe("the report time zone", () => {
     expect(business.timezone).toBe("Pacific/Honolulu");
     expect(business.currency).toBe("AED");
     expect(await withTenant(db, owner.ctx, (tx) => businessToday(tx, owner.businessId, instant))).toBe("2025-12-31");
+  });
+});
+
+describe("the fiscal year start", () => {
+  test("the fiscal year runs from the start month to the day before it next year", () => {
+    expect(fiscalYearBounds("2026-06-15", 1)).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+    expect(fiscalYearBounds("2026-06-15", 4)).toEqual({ from: "2026-04-01", to: "2027-03-31" });
+    expect(fiscalYearBounds("2026-03-31", 4)).toEqual({ from: "2025-04-01", to: "2026-03-31" });
+    expect(fiscalYearBounds("2026-06-15", 7)).toEqual({ from: "2025-07-01", to: "2026-06-30" });
+    expect(fiscalYearBounds("2026-12-15", 12)).toEqual({ from: "2026-12-01", to: "2027-11-30" });
+    expect(fiscalYearBounds("2026-11-30", 12)).toEqual({ from: "2025-12-01", to: "2026-11-30" });
+  });
+
+  test("fiscal year to date begins on the fiscal year start and ends today", () => {
+    expect(fiscalYearToDate("2026-06-15", 4)).toEqual({ from: "2026-04-01", to: "2026-06-15" });
+    expect(fiscalYearToDate("2026-01-01", 4)).toEqual({ from: "2025-04-01", to: "2026-01-01" });
+  });
+
+  test("a start month outside 1 to 12 is refused", () => {
+    expect(() => fiscalYearBounds("2026-06-15", 0)).toThrow("Fiscal year start month");
+    expect(() => fiscalYearBounds("2026-06-15", 13)).toThrow("Fiscal year start month");
+    expect(() => fiscalYearBounds("2026-06-15", 1.5)).toThrow("Fiscal year start month");
+  });
+
+  test("the business profile carries the saved fiscal year start month", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Fiscal Co");
+    const before = await withTenant(db, owner.ctx, (tx) => reportBusiness(tx, owner.businessId));
+    expect(before.fiscalYearStartMonth).toBe(1);
+
+    await withTenant(db, owner.ctx, (tx) =>
+      tx.query(`update businesses set fiscal_year_start_month = 4 where id = $1`, [owner.businessId]),
+    );
+    const after = await withTenant(db, owner.ctx, (tx) => reportBusiness(tx, owner.businessId));
+    expect(after.fiscalYearStartMonth).toBe(4);
   });
 });

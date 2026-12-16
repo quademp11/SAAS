@@ -58,3 +58,34 @@ export function daysBetween(from: string, to: string): number {
   assertCalendarDate(to, "To date");
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 }
+
+/** Inclusive calendar-date range. */
+export type DateRange = { from: string; to: string };
+
+function assertStartMonth(startMonth: number): void {
+  if (!Number.isInteger(startMonth) || startMonth < 1 || startMonth > 12) {
+    throw new Error(`Fiscal year start month must be 1 to 12, got ${startMonth}`);
+  }
+}
+
+/**
+ * The fiscal year that contains `today`. A year starts on the first day of
+ * `startMonth` and ends the day before that date in the next year.
+ */
+export function fiscalYearBounds(today: string, startMonth: number): DateRange {
+  assertCalendarDate(today, "Today");
+  assertStartMonth(startMonth);
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const startYear = month >= startMonth ? year : year - 1;
+  const pad = (value: number, width = 2) => String(value).padStart(width, "0");
+  const start = `${pad(startYear, 4)}-${pad(startMonth)}-01`;
+  const nextStart = `${pad(startYear + 1, 4)}-${pad(startMonth)}-01`;
+  return { from: start, to: addDays(nextStart, -1) };
+}
+
+/** From the start of the current fiscal year through `today`. */
+export function fiscalYearToDate(today: string, startMonth: number): DateRange {
+  const bounds = fiscalYearBounds(today, startMonth);
+  return { from: bounds.from, to: today };
+}
