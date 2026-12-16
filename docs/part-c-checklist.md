@@ -5,7 +5,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 ## PART C1: reporting foundations
 
 ### Report-period module
-- [ ] Business time zone
+- [x] Business time zone
 - [ ] Fiscal year start
 - [ ] Date presets: today
 - [ ] Date presets: yesterday

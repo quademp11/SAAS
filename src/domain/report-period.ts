@@ -1,0 +1,60 @@
+/**
+ * Report dates follow the business, never the server or the device.
+ *
+ * A calendar date in reports is a plain `YYYY-MM-DD` string. The business time
+ * zone decides which calendar date an instant (like "now" or a sale at 23:50)
+ * belongs to. Date arithmetic happens on the calendar string in UTC, so a
+ * daylight-saving shift can never add or remove a day.
+ */
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+
+export function assertCalendarDate(value: string, field = "Date"): void {
+  if (!DATE_PATTERN.test(value)) {
+    throw new Error(`${field} must be a calendar date (YYYY-MM-DD)`);
+  }
+  const time = Date.parse(`${value}T00:00:00Z`);
+  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value) {
+    throw new Error(`${field} is not a valid calendar date: ${value}`);
+  }
+}
+
+export function assertTimeZone(timezone: string): void {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(new Date(0));
+  } catch {
+    throw new Error(`Unknown time zone: ${timezone}`);
+  }
+}
+
+/** The calendar date (YYYY-MM-DD) at an instant in a time zone. */
+export function localDateIn(timezone: string, instant: Date = new Date()): string {
+  assertTimeZone(timezone);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(instant);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) throw new Error(`Could not read the date in ${timezone}`);
+  return `${year.padStart(4, "0")}-${month}-${day}`;
+}
+
+/** Calendar date arithmetic. Day steps never depend on hours or DST. */
+export function addDays(date: string, days: number): string {
+  assertCalendarDate(date);
+  if (!Number.isInteger(days)) throw new Error("Day offset must be an integer");
+  const time = Date.parse(`${date}T00:00:00Z`) + days * DAY_MS;
+  return new Date(time).toISOString().slice(0, 10);
+}
+
+/** Whole calendar days from `from` to `to` (negative when `to` is earlier). */
+export function daysBetween(from: string, to: string): number {
+  assertCalendarDate(from, "From date");
+  assertCalendarDate(to, "To date");
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
