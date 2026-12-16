@@ -21,7 +21,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Test: year boundary
 - [x] Test: daylight-saving zones
 - [x] Test: 0-decimal currency
-- [ ] Test: 2-decimal currency
+- [x] Test: 2-decimal currency
 - [ ] Test: 3-decimal currency
 
 ### Report framework

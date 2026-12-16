@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { exponentFor, formatMoney, parseMoney } from "../src/domain/money";
+import { exponentFor, formatMoney, parseMoney, taxExclusive, taxInclusive } from "../src/domain/money";
 import { withTenant } from "../src/server/db";
 import { reportBusiness } from "../src/server/report-business";
 import { freshDatabase } from "./support/db";
@@ -24,5 +24,19 @@ describe("report money in 0-, 2- and 3-decimal currencies", () => {
     // An input with a fraction rounds half-up to a whole yen.
     expect(parseMoney("1,250.5", "JPY")).toBe(1251n);
     expect((await businessCurrency("Yen Co", "JPY")).currency).toBe("JPY");
+  });
+
+  test("a 2-decimal currency (AED) keeps two fractional digits", async () => {
+    expect(exponentFor("AED")).toBe(2);
+    expect(formatMoney(125050n, "AED")).toBe("1,250.50");
+    expect(formatMoney(5n, "AED")).toBe("0.05");
+    expect(formatMoney(0n, "AED")).toBe("0.00");
+    expect(parseMoney("1,250.50", "AED")).toBe(125050n);
+    // A third decimal rounds half-up to the minor unit.
+    expect(parseMoney("1,250.505", "AED")).toBe(125051n);
+    // Tax-inclusive and tax-exclusive amounts land on whole fils.
+    expect(taxInclusive(10500n, 500)).toBe(500n);
+    expect(taxExclusive(10000n, 500)).toBe(500n);
+    expect((await businessCurrency("Dirham Co", "AED")).currency).toBe("AED");
   });
 });
