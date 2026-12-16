@@ -6,7 +6,11 @@
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
-import type { ReportResult } from "./reports/runner";
+import { authorize, type PermissionContext } from "./rbac";
+import type { Db } from "./db";
+import { ValidationError } from "./errors";
+import type { ReportDefinition, ReportRow } from "./reports/definition";
+import { runReport, type ReportResult, type RunReportOptions } from "./reports/runner";
 
 /** Row of the column headings inside the sheet. */
 export function reportHeaderRow(result: ReportResult): number {
@@ -207,4 +211,49 @@ export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
   }
 
   return pdf.save();
+}
+
+/* --------------------------------------------------------------- the entry */
+
+export type ReportFileFormat = "pdf" | "xlsx";
+
+export type ReportExport = {
+  format: ReportFileFormat;
+  filename: string;
+  contentType: string;
+  bytes: Uint8Array;
+  /** The exact result the screen renders, and the data both files were made from. */
+  result: ReportResult;
+};
+
+export function reportFilename(result: ReportResult, format: ReportFileFormat): string {
+  const base = `${result.id}-${result.period.from}-to-${result.period.to}`.replace(/[^a-z0-9-]/gi, "-");
+  return `${base}.${format}`;
+}
+
+/**
+ * The one way a report becomes a file: check `export.data`, run the same
+ * runner the screen uses, then write the requested format from that result.
+ */
+export async function exportReport<Row extends ReportRow>(
+  db: Db,
+  context: PermissionContext,
+  definition: ReportDefinition<Row>,
+  options: RunReportOptions,
+  format: ReportFileFormat,
+): Promise<ReportExport> {
+  authorize(context, "export.data");
+  if (format !== "pdf" && format !== "xlsx") throw new ValidationError("Format must be pdf or xlsx");
+  const result = await runReport(db, context, definition, options);
+  const bytes = format === "xlsx" ? reportToXlsx(result) : await reportToPdf(result);
+  return {
+    format,
+    filename: reportFilename(result, format),
+    contentType:
+      format === "xlsx"
+        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        : "application/pdf",
+    bytes,
+    result,
+  };
 }

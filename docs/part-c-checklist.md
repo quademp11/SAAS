@@ -29,7 +29,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] One runner
 - [x] One Excel exporter
 - [x] One PDF exporter
-- [ ] Excel and PDF exports use the same data as the screen
+- [x] Excel and PDF exports use the same data as the screen
 
 ### Reports
 - [ ] Sales summary report

@@ -1,9 +1,17 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { inflateSync } from "node:zlib";
 import * as XLSX from "xlsx";
+import { ForbiddenError } from "../src/server/errors";
 import { defineReport } from "../src/server/reports/definition";
 import { runReport, type ReportResult } from "../src/server/reports/runner";
-import { reportHeaderRow, reportSheetRows, reportToPdf, reportToXlsx, reportTotalsRow } from "../src/server/report-export";
+import {
+  exportReport,
+  reportHeaderRow,
+  reportSheetRows,
+  reportToPdf,
+  reportToXlsx,
+  reportTotalsRow,
+} from "../src/server/report-export";
 import { freshDatabase } from "./support/db";
 import { ownerWithBusiness } from "./support/fixtures";
 
@@ -154,5 +162,66 @@ describe("the one PDF report exporter", () => {
     }
     expect(text).toContain("1,300.50");
     expect(text).toContain("A note under the table.");
+  });
+});
+
+describe("exports use the same data as the screen", () => {
+  function expectWorkbookMatches(bytes: Uint8Array, result: ReportResult) {
+    const rows = readWorkbook(bytes);
+    const header = reportHeaderRow(result);
+    expect(rows[header]).toEqual(result.columns.map((column) => column.label));
+    result.rows.forEach((row, rowIndex) => {
+      row.forEach((cell, columnIndex) => {
+        expect(rows[header + 1 + rowIndex]![columnIndex]).toBe(cell.numeric ?? cell.text);
+      });
+    });
+    result.totals.forEach((cell, columnIndex) => {
+      expect(rows[reportTotalsRow(result)]![columnIndex]).toBe(cell.numeric ?? cell.text);
+    });
+  }
+
+  function expectPdfMatches(bytes: Uint8Array, result: ReportResult) {
+    const text = pdfText(bytes);
+    expect(text).toContain(result.title);
+    expect(text).toContain(result.businessName);
+    for (const row of result.rows) {
+      for (const cell of row) {
+        if (cell.text) expect(text).toContain(cell.text);
+      }
+    }
+    for (const cell of result.totals) {
+      if (cell.text) expect(text).toContain(cell.text);
+    }
+  }
+
+  test("the screen result, the workbook and the PDF carry the same rows and totals", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Same Data Co");
+    const options = { preset: "this_month" as const, now: new Date("2026-06-15T10:00:00Z") };
+    const screen = await runReport(db, owner.ctx, definition, options);
+
+    const excel = await exportReport(db, owner.ctx, definition, options, "xlsx");
+    expect(excel.format).toBe("xlsx");
+    expect(excel.filename).toBe("sales-summary-2026-06-01-to-2026-06-30.xlsx");
+    expect(excel.result).toEqual(screen);
+    expectWorkbookMatches(excel.bytes, screen);
+
+    const pdf = await exportReport(db, owner.ctx, definition, options, "pdf");
+    expect(pdf.format).toBe("pdf");
+    expect(pdf.filename).toBe("sales-summary-2026-06-01-to-2026-06-30.pdf");
+    expect(pdf.result).toEqual(screen);
+    expect(Buffer.from(pdf.bytes).toString("latin1").startsWith("%PDF-")).toBe(true);
+    expectPdfMatches(pdf.bytes, screen);
+  });
+
+  test("a viewer can see the report but cannot export it without export.data", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Export Guard Co");
+    const viewer = { ...owner.ctx, role: "viewer" as const };
+    const options = { preset: "this_month" as const, now: new Date("2026-06-15T10:00:00Z") };
+    // The fixture report itself needs business.read, which a viewer has.
+    await expect(runReport(db, viewer, definition, options)).resolves.toMatchObject({ id: "sales_summary" });
+    await expect(exportReport(db, viewer, definition, options, "xlsx")).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(exportReport(db, viewer, definition, options, "pdf")).rejects.toBeInstanceOf(ForbiddenError);
   });
 });
