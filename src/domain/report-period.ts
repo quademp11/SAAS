@@ -89,3 +89,45 @@ export function fiscalYearToDate(today: string, startMonth: number): DateRange {
   const bounds = fiscalYearBounds(today, startMonth);
   return { from: bounds.from, to: today };
 }
+
+export const REPORT_PRESETS = [
+  "today",
+  "yesterday",
+  "this_week",
+  "this_month",
+  "last_month",
+  "this_quarter",
+  "fiscal_year_to_date",
+  "custom",
+] as const;
+
+export type ReportPreset = (typeof REPORT_PRESETS)[number];
+
+export type ResolvedPeriod = DateRange & {
+  preset: ReportPreset;
+  label: string;
+  /** The business local date the period was resolved against. */
+  today: string;
+};
+
+export type ResolvePeriodInput = {
+  preset: ReportPreset;
+  /** The business's local calendar date. */
+  today: string;
+  fiscalYearStartMonth?: number;
+  /** Required when preset is "custom". */
+  from?: string;
+  to?: string;
+};
+
+/** Turn a preset into an inclusive calendar-date range for the business. */
+export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
+  assertCalendarDate(input.today, "Today");
+  const { preset, today } = input;
+  switch (preset) {
+    case "today":
+      return { preset, label: "Today", from: today, to: today, today };
+    default:
+      throw new Error(`Unknown date preset: ${String(preset)}`);
+  }
+}

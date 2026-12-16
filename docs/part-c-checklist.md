@@ -7,7 +7,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 ### Report-period module
 - [x] Business time zone
 - [x] Fiscal year start
-- [ ] Date presets: today
+- [x] Date presets: today
 - [ ] Date presets: yesterday
 - [ ] Date presets: this week
 - [ ] Date presets: this month

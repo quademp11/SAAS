@@ -1,5 +1,5 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { addDays, assertTimeZone, daysBetween, fiscalYearBounds, fiscalYearToDate, localDateIn } from "../src/domain/report-period";
+import { addDays, assertTimeZone, daysBetween, fiscalYearBounds, fiscalYearToDate, localDateIn, resolvePreset } from "../src/domain/report-period";
 import { withTenant } from "../src/server/db";
 import { businessToday, reportBusiness } from "../src/server/report-business";
 import { freshDatabase } from "./support/db";
@@ -91,5 +91,16 @@ describe("the fiscal year start", () => {
     );
     const after = await withTenant(db, owner.ctx, (tx) => reportBusiness(tx, owner.businessId));
     expect(after.fiscalYearStartMonth).toBe(4);
+  });
+});
+
+describe("date presets", () => {
+  test("today is one day: the business's local today", () => {
+    expect(resolvePreset({ preset: "today", today: "2026-06-15" })).toMatchObject({
+      preset: "today",
+      label: "Today",
+      from: "2026-06-15",
+      to: "2026-06-15",
+    });
   });
 });
