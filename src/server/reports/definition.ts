@@ -20,6 +20,7 @@ export const REPORT_IDS = [
   "expense_summary",
   "tax_summary",
   "account_balances",
+  "overdue_invoices",
 ] as const;
 export type ReportId = (typeof REPORT_IDS)[number];
 
