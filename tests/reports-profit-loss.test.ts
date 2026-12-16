@@ -54,6 +54,12 @@ function amountOf(result: ReportResult, line: string): string {
   return row![amountIndex]!.text;
 }
 
+function detailOf(result: ReportResult, line: string): string {
+  const detailIndex = result.columns.findIndex((column) => column.key === "detail");
+  const row = result.rows.find((cells) => cells[0]!.text === line);
+  return row![detailIndex]!.text;
+}
+
 describe("profit and loss on an accrual basis", () => {
   test("revenue and expenses come from documents dated in the period, not cash movements", async () => {
     const { db, ctx, businessId, customerId, cash, general } = await setup("Accrual P&L Co");
@@ -288,5 +294,72 @@ describe("profit and loss on an accrual basis", () => {
       ),
     );
     expect(journal[0]!.expense).toBe("21300");
+  });
+
+  test("says plainly when cost is missing and never shows a precise-looking margin", async () => {
+    const { db, ctx, businessId, customerId } = await setup("Missing Cost P&L Co");
+    const productRows = await withTenant(db, ctx, (tx) =>
+      tx.query<{ id: string }>(
+        `insert into products (business_id, name, sku, price_minor, cost_minor)
+         values ($1, 'Costed Item', 'C-1', 10000, 6000) returning id`,
+        [businessId],
+      ),
+    );
+    const productId = productRows[0]!.id;
+
+    // Revenue 200.00: one costed line (cost 60.00) and one line with no product cost.
+    const draft = await createDraft(db, ctx, {
+      customerId,
+      issueDate: "2026-06-03",
+      lines: [
+        { quantity: "1", unitPriceMinor: 10000n, taxRateBp: 0, taxName: "", productId },
+        { quantity: "1", unitPriceMinor: 10000n, taxRateBp: 0, taxName: "", description: "Uncosted service" },
+      ],
+    });
+    await finalizeInvoice(db, ctx, draft.id);
+
+    const result = await runReport(db, ctx, profitLossReport, {
+      preset: "custom",
+      from: "2026-06-01",
+      to: "2026-06-30",
+      now: new Date("2026-07-05T10:00:00Z"),
+    });
+    expect(amountOf(result, "Revenue")).toBe("200.00");
+    expect(amountOf(result, "Cost of goods sold")).toBe("60.00");
+    expect(amountOf(result, "Gross profit")).toBe("140.00");
+    expect(detailOf(result, "Cost of goods sold")).toContain("cost of goods missing for 1 item");
+    expect(detailOf(result, "Gross profit")).toContain("Margin not reliable");
+    expect(detailOf(result, "Gross profit")).not.toContain("%");
+    expect(detailOf(result, "Net profit")).not.toContain("%");
+    expect(result.notes.join(" ").toLowerCase()).toContain("cost of goods missing for 1 item");
+    expect(result.notes.join(" ")).toContain("overstated by an unknown amount");
+  });
+
+  test("shows a precise margin only when every line in the period has a product cost", async () => {
+    const { db, ctx, businessId, customerId } = await setup("Complete Cost P&L Co");
+    const productRows = await withTenant(db, ctx, (tx) =>
+      tx.query<{ id: string }>(
+        `insert into products (business_id, name, sku, price_minor, cost_minor)
+         values ($1, 'Costed Item', 'C-1', 10000, 6000) returning id`,
+        [businessId],
+      ),
+    );
+    const productId = productRows[0]!.id;
+    const draft = await createDraft(db, ctx, {
+      customerId,
+      issueDate: "2026-06-03",
+      lines: [{ quantity: "1", unitPriceMinor: 10000n, taxRateBp: 0, taxName: "", productId }],
+    });
+    await finalizeInvoice(db, ctx, draft.id);
+
+    const result = await runReport(db, ctx, profitLossReport, {
+      preset: "custom",
+      from: "2026-06-01",
+      to: "2026-06-30",
+      now: new Date("2026-07-05T10:00:00Z"),
+    });
+    expect(detailOf(result, "Gross profit")).toContain("Gross margin 40.0%");
+    expect(detailOf(result, "Net profit")).toContain("Net margin 40.0%");
+    expect(result.notes.join(" ")).toContain("Every finalized invoice line in the period has a product cost");
   });
 });

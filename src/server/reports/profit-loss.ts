@@ -28,6 +28,16 @@ type JournalExpenseAccountRow = { id: string; code: string; name: string; amount
 
 type CategoryExpenseRow = { category_id: string; category_name: string; account_id: string; amount: string };
 
+/** Gross or net margin as a percentage; never called when revenue is zero. */
+function formatMargin(part: bigint, whole: bigint): string {
+  const negative = part < 0n;
+  const absolute = negative ? -part : part;
+  const tenths = (absolute * 1000n + whole / 2n) / whole;
+  const wholePercent = tenths / 10n;
+  const fraction = tenths % 10n;
+  return `${negative ? "-" : ""}${wholePercent}.${fraction}%`;
+}
+
 export const profitLossReport = defineReport<ProfitLossRow>({
   id: "profit_loss",
   title: "Profit and loss",
@@ -126,6 +136,45 @@ export const profitLossReport = defineReport<ProfitLossRow>({
     const expenseSum = expenseRows.reduce((sum, row) => sum + BigInt(row.amount ?? "0"), 0n);
     const netProfit = grossProfit - expenseSum;
 
+    const lineCounts = await tx.query<{ total_lines: number; missing_items: number }>(
+      `select count(*)::int as total_lines,
+              coalesce(sum(case when l.cost_known then 0 else 1 end), 0)::int as missing_items
+         from invoice_lines l
+         join invoices i on i.business_id = l.business_id and i.id = l.invoice_id
+        where l.business_id = $1 and i.finalized_at is not null
+          and i.issue_date >= $2::date and i.issue_date <= $3::date`,
+      [businessId, period.from, period.to],
+    );
+    const totalLines = Number(lineCounts[0]?.total_lines ?? 0);
+    const missingItems = Number(lineCounts[0]?.missing_items ?? 0);
+    const missingLabel = `cost of goods missing for ${missingItems} ${missingItems === 1 ? "item" : "items"}`;
+
+    let grossDetail: string;
+    let netDetail: string;
+    if (missingItems > 0) {
+      grossDetail = `Margin not reliable: ${missingLabel}`;
+      netDetail = `Margin not reliable: ${missingLabel}`;
+    } else if (revenue <= 0n) {
+      grossDetail = "No revenue in this period";
+      netDetail = "No revenue in this period";
+    } else {
+      grossDetail = `Gross margin ${formatMargin(grossProfit, revenue)}, revenue minus cost of goods sold`;
+      netDetail = `Net margin ${formatMargin(netProfit, revenue)}, gross profit minus total expenses`;
+    }
+
+    const notes = [
+      "Accrual basis: revenue is counted on the invoice or credit note date, and an expense on the date it was spent, not when cash moved.",
+    ];
+    if (missingItems > 0) {
+      notes.push(
+        `${missingLabel[0]!.toUpperCase()}${missingLabel.slice(1)}. Gross profit and net profit treat their cost as zero, so the margin is overstated by an unknown amount and is not shown as a percentage.`,
+      );
+    } else if (totalLines > 0) {
+      notes.push("Every finalized invoice line in the period has a product cost, so the margins are complete.");
+    } else {
+      notes.push("No finalized invoice lines in this period, so there is no cost of goods to check.");
+    }
+
     const rows: ProfitLossRow[] = [
       {
         key: "revenue",
@@ -137,13 +186,13 @@ export const profitLossReport = defineReport<ProfitLossRow>({
         key: "cost_of_goods",
         line: "Cost of goods sold",
         amount: cogs.toString(),
-        detail: "From product costs on finalized invoices",
+        detail: missingItems > 0 ? missingLabel : "From product costs on finalized invoices",
       },
       {
         key: "gross_profit",
         line: "Gross profit",
         amount: grossProfit.toString(),
-        detail: "Revenue minus cost of goods sold",
+        detail: grossDetail,
       },
       ...expenseRows,
       {
@@ -156,16 +205,10 @@ export const profitLossReport = defineReport<ProfitLossRow>({
         key: "net_profit",
         line: "Net profit",
         amount: netProfit.toString(),
-        detail: "Gross profit minus total expenses",
+        detail: netDetail,
       },
     ];
 
-    return {
-      rows,
-      notes: [
-        "Accrual basis: revenue is counted on the invoice or credit note date, and an expense on the date it was spent, not when cash moved.",
-        "Cost of goods sold includes only invoice lines whose product has a cost; a line without a product cost adds nothing.",
-      ],
-    };
+    return { rows, notes };
   },
 });
