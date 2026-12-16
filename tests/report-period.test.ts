@@ -219,4 +219,23 @@ describe("date presets", () => {
       "Fiscal year start month is required",
     );
   });
+
+  test("custom takes both dates, inclusive, and refuses a backwards or missing range", () => {
+    expect(
+      resolvePreset({ preset: "custom", today: "2026-06-15", from: "2026-02-01", to: "2026-02-28" }),
+    ).toMatchObject({ label: "Custom", from: "2026-02-01", to: "2026-02-28" });
+    // A single day is a valid range.
+    expect(
+      resolvePreset({ preset: "custom", today: "2026-06-15", from: "2026-02-01", to: "2026-02-01" }),
+    ).toMatchObject({ from: "2026-02-01", to: "2026-02-01" });
+    expect(() =>
+      resolvePreset({ preset: "custom", today: "2026-06-15", from: "2026-03-01", to: "2026-02-28" }),
+    ).toThrow("from date cannot be after");
+    expect(() => resolvePreset({ preset: "custom", today: "2026-06-15", from: "2026-02-01" })).toThrow(
+      "both a from date and a to date",
+    );
+    expect(() =>
+      resolvePreset({ preset: "custom", today: "2026-06-15", from: "2026-02-30", to: "2026-03-01" }),
+    ).toThrow("not a valid calendar date");
+  });
 });

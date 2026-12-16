@@ -181,6 +181,17 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
       const bounds = fiscalYearToDate(today, input.fiscalYearStartMonth);
       return { preset, label: "Fiscal year to date", ...bounds, today };
     }
+    case "custom": {
+      if (!input.from || !input.to) {
+        throw new Error("Choose both a from date and a to date for a custom period");
+      }
+      assertCalendarDate(input.from, "From date");
+      assertCalendarDate(input.to, "To date");
+      if (daysBetween(input.from, input.to) < 0) {
+        throw new Error("The from date cannot be after the to date");
+      }
+      return { preset, label: "Custom", from: input.from, to: input.to, today };
+    }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }
