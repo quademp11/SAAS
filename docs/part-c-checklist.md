@@ -47,7 +47,7 @@ Tick an item only when its work is done and checked.
 - [x] Profit and loss report: expenses by category
 - [x] Profit and loss report: say plainly when cost is missing
 - [x] Expense summary report
-- [ ] Tax summary report
+- [x] Tax summary report
 - [ ] Account balances overview report
 - [ ] Dashboard built from the same report functions
 - [ ] Reconciliation tests as specified before

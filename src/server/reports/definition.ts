@@ -13,7 +13,7 @@ import type { Tx } from "../db";
 import { PERMISSIONS, type Permission } from "../rbac";
 import type { ReportBusiness } from "../report-business";
 
-export const REPORT_IDS = ["sales_summary", "receivables_ageing", "profit_loss", "expense_summary"] as const;
+export const REPORT_IDS = ["sales_summary", "receivables_ageing", "profit_loss", "expense_summary", "tax_summary"] as const;
 export type ReportId = (typeof REPORT_IDS)[number];
 
 export type ReportColumnKind = "text" | "date" | "money" | "number";
