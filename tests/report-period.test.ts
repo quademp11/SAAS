@@ -275,3 +275,26 @@ describe("compare with the previous period", () => {
     expect(() => previousPeriod({ from: "2026-03-31", to: "2026-03-01" })).toThrow("from date cannot be after");
   });
 });
+
+describe("a sale at 23:50 local time", () => {
+  test("stays on the local day when UTC has already reached the next month", () => {
+    const timezone = "America/New_York";
+    // 30 June 2026 23:50 in New York (EDT, UTC-4) is 1 July 2026 03:50 UTC.
+    const saleAt = new Date("2026-07-01T03:50:00Z");
+    const saleDate = localDateIn(timezone, saleAt);
+    expect(saleDate).toBe("2026-06-30");
+    expect(saleAt.toISOString().slice(0, 10)).toBe("2026-07-01");
+
+    // Five minutes later the business still reads "today" as 30 June.
+    const today = localDateIn(timezone, new Date("2026-07-01T03:55:00Z"));
+    expect(today).toBe("2026-06-30");
+    const june = resolvePreset({ preset: "this_month", today });
+    expect(june).toMatchObject({ from: "2026-06-01", to: "2026-06-30" });
+    expect(daysBetween(june.from, saleDate)).toBeGreaterThanOrEqual(0);
+    expect(daysBetween(saleDate, june.to)).toBeGreaterThanOrEqual(0);
+
+    // The UTC day would fall in July and be missed by the June report.
+    const july = resolvePreset({ preset: "this_month", today: "2026-07-01" });
+    expect(daysBetween(july.from, saleDate)).toBeLessThan(0);
+  });
+});

@@ -16,7 +16,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Date presets: fiscal year to date
 - [x] Date presets: custom
 - [x] Compare with previous period
-- [ ] Test: 23:50 local sales
+- [x] Test: 23:50 local sales
 - [ ] Test: month boundary
 - [ ] Test: year boundary
 - [ ] Test: daylight-saving zones
