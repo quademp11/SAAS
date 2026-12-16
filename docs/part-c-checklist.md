@@ -42,7 +42,7 @@ Tick an item only when its work is done and checked.
 
 ## PART C2: remaining reports and dashboard
 
-- [ ] Profit and loss report: accrual
+- [x] Profit and loss report: accrual
 - [ ] Profit and loss report: cost of goods where cost exists
 - [ ] Profit and loss report: expenses by category
 - [ ] Profit and loss report: say plainly when cost is missing
