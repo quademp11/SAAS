@@ -7,6 +7,7 @@
 import { parseMoney } from "@/domain/money";
 import { withTenant, type Db } from "../db";
 import type { PermissionContext } from "../rbac";
+import { receivablesAgeingReport } from "./receivables-ageing";
 import { runReport, type ReportResult, type RunReportOptions } from "./runner";
 import { salesSummaryReport } from "./sales-summary";
 
@@ -151,6 +152,60 @@ export async function assertSalesSummaryReconciles(
   const reconciliation = await reconcileSalesSummary(db, context, options);
   if (reconciliation.problems.length > 0) {
     throw new Error(`Sales summary does not reconcile: ${reconciliation.problems.join("; ")}`);
+  }
+  return reconciliation;
+}
+
+export type ReceivablesAgeingReconciliation = {
+  asOf: string;
+  ageingTotalMinor: string;
+  receivableMinor: string;
+  problems: string[];
+};
+
+/**
+ * The ageing total must equal the receivable account (1100) as of the report's
+ * end date, read from the ledger entries dated on or before that day.
+ */
+export async function reconcileReceivablesAgeing(
+  db: Db,
+  context: PermissionContext,
+  options: RunReportOptions,
+): Promise<ReceivablesAgeingReconciliation> {
+  const report = await runReport(db, context, receivablesAgeingReport, options);
+  const asOf = report.period.to;
+  const ageingTotal = totalMinor(report, "total");
+  const balances = await withTenant(db, context, (tx) =>
+    tx.query<{ balance: string }>(
+      `select coalesce(sum(l.debit_minor - l.credit_minor), 0)::text as balance
+         from journal_lines l
+         join journal_entries e on e.business_id = l.business_id and e.id = l.entry_id
+         join accounts a on a.business_id = l.business_id and a.id = l.account_id
+        where l.business_id = $1 and a.code = '1100' and e.entry_date <= $2::date`,
+      [context.businessId, asOf],
+    ),
+  );
+  const receivable = BigInt(balances[0]?.balance ?? "0");
+  const problems: string[] = [];
+  if (ageingTotal !== receivable) {
+    problems.push(`Ageing total ${ageingTotal} does not equal receivable 1100 ${receivable} as of ${asOf}`);
+  }
+  return {
+    asOf,
+    ageingTotalMinor: ageingTotal.toString(),
+    receivableMinor: receivable.toString(),
+    problems,
+  };
+}
+
+export async function assertReceivablesAgeingReconciles(
+  db: Db,
+  context: PermissionContext,
+  options: RunReportOptions,
+): Promise<ReceivablesAgeingReconciliation> {
+  const reconciliation = await reconcileReceivablesAgeing(db, context, options);
+  if (reconciliation.problems.length > 0) {
+    throw new Error(`Receivables ageing does not reconcile: ${reconciliation.problems.join("; ")}`);
   }
   return reconciliation;
 }

@@ -2,10 +2,18 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { parseMoney } from "../src/domain/money";
 import type { InvoiceLineInput } from "../src/domain/invoice";
 import { createCreditNote } from "../src/server/credit-notes";
+import { recordOpeningBalance, reverseWriteOff, writeOffCustomer } from "../src/server/customer-ledger-actions";
 import { withTenant, type Db } from "../src/server/db";
 import { createDraft, finalizeInvoice } from "../src/server/invoices";
+import { createPayment, listPaymentMethods } from "../src/server/payments";
 import type { PermissionContext } from "../src/server/rbac";
-import { assertSalesSummaryReconciles, reconcileSalesSummary } from "../src/server/reports/reconciliation";
+import {
+  assertReceivablesAgeingReconciles,
+  assertSalesSummaryReconciles,
+  reconcileReceivablesAgeing,
+  reconcileSalesSummary,
+} from "../src/server/reports/reconciliation";
+import { receivablesAgeingReport } from "../src/server/reports/receivables-ageing";
 import { runReport, type ReportResult } from "../src/server/reports/runner";
 import { salesSummaryReport } from "../src/server/reports/sales-summary";
 import { freshDatabase } from "./support/db";
@@ -34,10 +42,12 @@ async function sell(
   issueDate: string,
   unitPriceMinor: number,
   taxRateBp = 500,
+  dueDate: string | null = null,
 ): Promise<string> {
   const draft = await createDraft(db, ctx, {
     customerId,
     issueDate,
+    dueDate,
     lines: [line(unitPriceMinor, taxRateBp)],
   });
   return (await finalizeInvoice(db, ctx, draft.id)).id;
@@ -103,5 +113,107 @@ describe("report reconciliations", () => {
     await expect(assertSalesSummaryReconciles(db, ctx, options)).resolves.toMatchObject({
       reportNetAfterCreditsMinor: "136500",
     });
+  });
+
+  test("the receivables ageing total equals receivable account 1100 as of the period end", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Recon Ageing Co");
+    const ctx = owner.ctx;
+    const amina = await addCustomer(db, ctx, owner.businessId, "Amina Traders");
+    const beta = await addCustomer(db, ctx, owner.businessId, "Beta Stores");
+    const methods = await listPaymentMethods(db, ctx);
+    const methodId = methods[0]!.id;
+
+    // Amina: opening balance, two invoices, a credit note, a payment, a write-off
+    // and a partial reversal. All dated on or before 15 July.
+    await recordOpeningBalance(db, ctx, amina, {
+      amountMinor: 30000n,
+      asOfDate: "2026-04-01",
+      reason: "Notebook balance",
+    });
+    const amina1 = await sell(db, ctx, amina, "2026-07-01", 100000, 0, "2026-07-10");
+    await sell(db, ctx, amina, "2026-07-10", 50000, 0, "2026-08-01");
+    await createCreditNote(db, ctx, {
+      invoiceId: amina1,
+      issueDate: "2026-07-12",
+      reason: "Returned goods",
+      lines: [line(10000, 0)],
+    });
+    await createPayment(db, ctx, {
+      methodId,
+      amountMinor: 15000n,
+      customerId: amina,
+      paidOn: "2026-07-13",
+      allocations: [{ invoiceId: amina1, amountMinor: 15000n }],
+    });
+    const writtenOff = await writeOffCustomer(db, ctx, amina, {
+      amountMinor: 25000n,
+      writtenOffOn: "2026-07-13",
+      reason: "Uncollectable",
+    });
+    await reverseWriteOff(db, ctx, amina, writtenOff.id, {
+      writtenOffOn: "2026-07-14",
+      reason: "Customer paid part after all",
+    });
+
+    // Beta: three invoices, with a payment dated after the as-of date.
+    const beta1 = await sell(db, ctx, beta, "2026-05-15", 40000, 0, "2026-06-01");
+    await sell(db, ctx, beta, "2026-04-20", 25000, 0, "2026-05-01");
+    await sell(db, ctx, beta, "2026-03-01", 15000, 0, "2026-03-01");
+    await createPayment(db, ctx, {
+      methodId,
+      amountMinor: 40000n,
+      customerId: beta,
+      paidOn: "2026-07-20",
+      allocations: [{ invoiceId: beta1, amountMinor: 40000n }],
+    });
+
+    // A walk-in invoice and one dated after the as-of date.
+    await sell(db, ctx, null, "2026-07-15", 10000, 0);
+    await sell(db, ctx, amina, "2026-07-20", 9900, 0);
+
+    const asOf15 = {
+      preset: "custom" as const,
+      from: "2026-07-01",
+      to: "2026-07-15",
+      now: new Date("2026-07-15T10:00:00Z"),
+    };
+    const report15 = await runReport(db, ctx, receivablesAgeingReport, asOf15);
+    const reconciliation15 = await reconcileReceivablesAgeing(db, ctx, asOf15);
+
+    // Invoices 2,400.00 + opening 300.00 - credit 100.00 - payment 150.00.
+    // The 250.00 write-off is fully reversed, so the net write-off is zero.
+    expect(reconciliation15.problems).toEqual([]);
+    expect(reconciliation15.asOf).toBe("2026-07-15");
+    expect(reconciliation15.ageingTotalMinor).toBe("245000");
+    expect(reconciliation15.receivableMinor).toBe("245000");
+    expect(totalMinor(report15, "total")).toBe(245000n);
+    await expect(assertReceivablesAgeingReconciles(db, ctx, asOf15)).resolves.toMatchObject({
+      receivableMinor: "245000",
+    });
+
+    // The ledger account read directly agrees, and moves correctly past the 20 July documents.
+    const ledger15 = await withTenant(db, ctx, (tx) =>
+      tx.query<{ balance: string }>(
+        `select coalesce(sum(l.debit_minor - l.credit_minor), 0)::text as balance
+           from journal_lines l
+           join journal_entries e on e.business_id = l.business_id and e.id = l.entry_id
+           join accounts a on a.business_id = l.business_id and a.id = l.account_id
+          where l.business_id = $1 and a.code = '1100' and e.entry_date <= '2026-07-15'`,
+        [owner.businessId],
+      ),
+    );
+    expect(ledger15[0]!.balance).toBe("245000");
+
+    const asOf20 = {
+      preset: "custom" as const,
+      from: "2026-07-01",
+      to: "2026-07-20",
+      now: new Date("2026-07-20T10:00:00Z"),
+    };
+    const reconciliation20 = await assertReceivablesAgeingReconciles(db, ctx, asOf20);
+    // +99.00 invoice, -400.00 payment.
+    expect(reconciliation20.ageingTotalMinor).toBe("214900");
+    expect(reconciliation20.receivableMinor).toBe("214900");
   });
 });

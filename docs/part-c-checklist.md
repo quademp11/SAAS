@@ -37,7 +37,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 
 ### Reconciliation tests that fail the build
 - [x] Sales report equals invoices minus credit notes
-- [ ] Ageing total equals receivable 1100
+- [x] Ageing total equals receivable 1100
 - [ ] Export equals screen
 
 ## PART C2: remaining reports and dashboard
