@@ -12,7 +12,8 @@ import { invoiceTotals, type InvoiceLineInput } from "@/domain/invoice";
 import { recordAudit } from "./audit";
 import { withTenant, type Db, type Tx } from "./db";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
-import { assertDate, businessSettings, localToday, nextDocumentNumber } from "./invoices";
+import { lineBase } from "@/domain/money";
+import { assertDate, businessSettings, cogsAccounts, localToday, nextDocumentNumber, resolveProductCosts } from "./invoices";
 import { postEntryInTx, type PostLine } from "./ledger";
 import type { PermissionContext } from "./rbac";
 
@@ -191,13 +192,28 @@ export async function createCreditNote(
     const creditNoteId = inserted[0]?.id;
     if (!creditNoteId) throw new Error("Could not create the credit note");
 
+    const productIds = [
+      ...new Set(
+        input.lines
+          .map((line) => line.productId)
+          .filter((id): id is string => typeof id === "string" && id.length > 0),
+      ),
+    ];
+    const productCosts = await resolveProductCosts(tx, context.businessId, productIds);
+    let cogsReturnMinor = 0n;
     for (const [index, line] of totals.lines.entries()) {
       const source = input.lines[index]!;
+      const productId = source.productId ?? line.productId ?? null;
+      const cost = productId ? productCosts.get(productId) : undefined;
+      const costKnown = cost !== undefined && cost > 0n;
+      const unitCost = costKnown ? cost! : 0n;
+      if (costKnown) cogsReturnMinor += lineBase(line.quantity, unitCost);
       await tx.query(
         `insert into credit_note_lines
            (business_id, credit_note_id, description, product_name, sku, quantity, unit_price_minor,
-            discount_minor, net_minor, tax_rate_bp, tax_name, tax_minor, line_total_minor, position)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+            discount_minor, net_minor, tax_rate_bp, tax_name, tax_minor, line_total_minor, position,
+            product_id, cost_known, cost_minor)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
         [
           context.businessId,
           creditNoteId,
@@ -213,6 +229,9 @@ export async function createCreditNote(
           line.taxMinor.toString(),
           line.totalMinor.toString(),
           index,
+          productId,
+          costKnown,
+          unitCost.toString(),
         ],
       );
     }
@@ -224,6 +243,14 @@ export async function createCreditNote(
     ];
     if (totals.taxMinor > 0n) {
       lines.push({ accountId: business.taxAccountId, debitMinor: totals.taxMinor, creditMinor: 0n });
+    }
+    if (cogsReturnMinor > 0n) {
+      const accounts = await cogsAccounts(tx, context.businessId);
+      if (!accounts) throw new ValidationError("The cost of goods accounts are missing from the chart");
+      lines.push(
+        { accountId: accounts.inventoryAccountId, debitMinor: cogsReturnMinor, creditMinor: 0n },
+        { accountId: accounts.cogsAccountId, debitMinor: 0n, creditMinor: cogsReturnMinor },
+      );
     }
 
     const entry = await postEntryInTx(tx, context, {

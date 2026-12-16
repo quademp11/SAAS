@@ -126,4 +126,84 @@ describe("profit and loss on an accrual basis", () => {
     expect(journal[0]!.revenue).toBe("130000");
     expect(journal[0]!.expenses).toBe("10000");
   });
+
+  test("cost of goods comes from product costs only, and a credit note reverses its part", async () => {
+    const { db, ctx, businessId, customerId } = await setup("Costed P&L Co");
+    const productRows = await withTenant(db, ctx, (tx) =>
+      tx.query<{ id: string }>(
+        `insert into products (business_id, name, sku, price_minor, cost_minor)
+         values ($1, 'Costed Widget', 'W-1', 10000, 6000) returning id`,
+        [businessId],
+      ),
+    );
+    const productId = productRows[0]!.id;
+
+    // Two units at 100.00 with tax, product cost 60.00 each -> cost 120.00.
+    const draft = await createDraft(db, ctx, {
+      customerId,
+      issueDate: "2026-06-03",
+      lines: [
+        { quantity: "2", unitPriceMinor: 10000n, taxRateBp: 500, taxName: "VAT", productId },
+        { quantity: "1", unitPriceMinor: 10000n, taxRateBp: 500, taxName: "VAT", description: "Installation" },
+      ],
+    });
+    const invoice = await finalizeInvoice(db, ctx, draft.id);
+
+    // Credit one unit of the product: revenue falls 100.00 and cost falls 60.00.
+    await createCreditNote(db, ctx, {
+      invoiceId: invoice.id,
+      issueDate: "2026-06-10",
+      reason: "Returned one unit",
+      lines: [{ quantity: "1", unitPriceMinor: 10000n, taxRateBp: 500, taxName: "VAT", productId }],
+    });
+
+    // A later product cost change must not rewrite the finalized invoice.
+    await withTenant(db, ctx, (tx) =>
+      tx.query(`update products set cost_minor = 99999 where business_id = $1 and id = $2`, [businessId, productId]),
+    );
+
+    const result = await runReport(db, ctx, profitLossReport, {
+      preset: "custom",
+      from: "2026-06-01",
+      to: "2026-06-30",
+      now: new Date("2026-07-05T10:00:00Z"),
+    });
+    // Revenue: (200 + 100) - 100 = 200 net. Cost: 120 - 60 = 60. Gross profit 140.
+    expect(amountOf(result, "Revenue")).toBe("200.00");
+    expect(amountOf(result, "Cost of goods sold")).toBe("60.00");
+    expect(amountOf(result, "Gross profit")).toBe("140.00");
+    expect(amountOf(result, "Expenses")).toBe("0.00");
+    expect(amountOf(result, "Net profit")).toBe("140.00");
+
+    const snapshots = await withTenant(db, ctx, (tx) =>
+      tx.query<{ product_id: string | null; cost_known: boolean; cost_minor: string; cost: string | null }>(
+        `select l.product_id, l.cost_known, l.cost_minor::text,
+                p.cost_minor::text as cost
+           from invoice_lines l
+           left join products p on p.business_id = l.business_id and p.id = l.product_id
+          where l.business_id = $1 and l.invoice_id = $2
+          order by l.position asc`,
+        [businessId, invoice.id],
+      ),
+    );
+    expect(snapshots.map((row) => [row.cost_known, row.cost_minor])).toEqual([
+      [true, "6000"],
+      [false, "0"],
+    ]);
+
+    const ledger = await withTenant(db, ctx, (tx) =>
+      tx.query<{ code: string; balance: string }>(
+        `select a.code, coalesce(sum(l.debit_minor - l.credit_minor), 0)::text as balance
+           from accounts a
+           left join journal_lines l on l.business_id = a.business_id and l.account_id = a.id
+          where a.business_id = $1 and a.code in ('5000', '1200')
+          group by a.code order by a.code`,
+        [businessId],
+      ),
+    );
+    expect(ledger).toEqual([
+      { code: "1200", balance: "-6000" },
+      { code: "5000", balance: "6000" },
+    ]);
+  });
 });

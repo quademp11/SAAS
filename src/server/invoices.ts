@@ -19,7 +19,7 @@ import {
   type InvoiceLineInput,
   type InvoiceStatus,
 } from "@/domain/invoice";
-import { formatMoney, parseMoney } from "@/domain/money";
+import { formatMoney, lineBase, parseMoney } from "@/domain/money";
 import { brand } from "@/lib/brand";
 import { recordAudit } from "./audit";
 import { outstandingMinor } from "./customer-balance";
@@ -422,6 +422,36 @@ export async function updateDraft(
   });
 }
 
+/** Product costs for the given product ids. Missing ids are simply absent. */
+export async function resolveProductCosts(
+  tx: Tx,
+  businessId: string,
+  productIds: string[],
+): Promise<Map<string, bigint>> {
+  if (productIds.length === 0) return new Map();
+  const rows = await tx.query<{ id: string; cost_minor: string }>(
+    `select id, cost_minor::text as cost_minor from products
+      where business_id = $1 and id = any($2::uuid[])`,
+    [businessId, productIds],
+  );
+  return new Map(rows.map((row) => [row.id, BigInt(row.cost_minor)]));
+}
+
+/** The two accounts a cost-of-goods posting moves between. */
+export async function cogsAccounts(
+  tx: Tx,
+  businessId: string,
+): Promise<{ cogsAccountId: string; inventoryAccountId: string } | null> {
+  const rows = await tx.query<{ id: string; code: string }>(
+    `select id, code from accounts where business_id = $1 and code in ('5000', '1200')`,
+    [businessId],
+  );
+  const cogs = rows.find((row) => row.code === "5000");
+  const inventory = rows.find((row) => row.code === "1200");
+  if (!cogs || !inventory) return null;
+  return { cogsAccountId: cogs.id, inventoryAccountId: inventory.id };
+}
+
 /** Post the sale: debit receivable, credit revenue and tax. */
 export async function salePostLines(tx: Tx, business: BusinessSettings, totals: { totalMinor: bigint; netMinor: bigint; taxMinor: bigint }): Promise<PostLine[]> {
   const lines: PostLine[] = [
@@ -504,16 +534,42 @@ export async function finalizeInvoice(
       }
     }
 
+    // Snapshot each product line's cost while the invoice is still a draft, and
+    // compute the cost of goods for the lines whose product has a cost.
+    const productIds = [...new Set(lines.map((line) => line.product_id).filter((id): id is string => Boolean(id)))];
+    const productCosts = await resolveProductCosts(tx, context.businessId, productIds);
+    let cogsMinor = 0n;
+    for (const line of lines) {
+      if (!line.product_id) continue;
+      const cost = productCosts.get(line.product_id);
+      const known = cost !== undefined && cost > 0n;
+      const unitCost = known ? cost! : 0n;
+      await tx.query(
+        `update invoice_lines set cost_known = $3, cost_minor = $4 where business_id = $1 and id = $2`,
+        [context.businessId, line.id, known, unitCost.toString()],
+      );
+      if (known) cogsMinor += lineBase(line.quantity, unitCost);
+    }
+
     const number = await nextDocumentNumber(tx, context.businessId, "invoice", issueDate);
+    const postLines = await salePostLines(tx, business, {
+      totalMinor: total,
+      netMinor: net,
+      taxMinor: tax,
+    });
+    if (cogsMinor > 0n) {
+      const accounts = await cogsAccounts(tx, context.businessId);
+      if (!accounts) throw new ValidationError("The cost of goods accounts are missing from the chart");
+      postLines.push(
+        { accountId: accounts.cogsAccountId, debitMinor: cogsMinor, creditMinor: 0n },
+        { accountId: accounts.inventoryAccountId, debitMinor: 0n, creditMinor: cogsMinor },
+      );
+    }
 
     const entry = await postEntryInTx(tx, context, {
       entryDate: issueDate,
       memo: `Invoice ${number}`,
-      lines: await salePostLines(tx, business, {
-        totalMinor: total,
-        netMinor: net,
-        taxMinor: tax,
-      }),
+      lines: postLines,
       sourceType: "invoice",
       sourceId: invoiceId,
       idempotencyKey: `invoice:${invoiceId}:finalize`,
