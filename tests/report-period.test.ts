@@ -321,3 +321,41 @@ describe("month boundaries", () => {
     expect(daysBetween(custom.to, "2026-07-01")).toBe(1);
   });
 });
+
+describe("year boundaries", () => {
+  test("presets keep December and January in their own years", () => {
+    expect(resolvePreset({ preset: "this_month", today: "2026-12-31" })).toMatchObject({
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+    expect(resolvePreset({ preset: "this_month", today: "2027-01-01" })).toMatchObject({
+      from: "2027-01-01",
+      to: "2027-01-31",
+    });
+    expect(resolvePreset({ preset: "this_quarter", today: "2027-01-01" })).toMatchObject({
+      from: "2027-01-01",
+      to: "2027-03-31",
+    });
+    expect(resolvePreset({ preset: "this_quarter", today: "2026-12-31" })).toMatchObject({
+      from: "2026-10-01",
+      to: "2026-12-31",
+    });
+    expect(resolvePreset({ preset: "last_month", today: "2027-01-01" })).toMatchObject({
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+    expect(resolvePreset({ preset: "yesterday", today: "2027-01-01" })).toMatchObject({
+      from: "2026-12-31",
+      to: "2026-12-31",
+    });
+  });
+
+  test("a fiscal year that does not start in January still keeps its own dates", () => {
+    expect(resolvePreset({ preset: "fiscal_year_to_date", today: "2027-01-01", fiscalYearStartMonth: 10 })).toMatchObject({
+      from: "2026-10-01",
+      to: "2027-01-01",
+    });
+    expect(fiscalYearBounds("2027-01-01", 10)).toEqual({ from: "2026-10-01", to: "2027-09-30" });
+    expect(previousPeriod({ from: "2026-12-01", to: "2026-12-31" })).toEqual({ from: "2026-10-31", to: "2026-11-30" });
+  });
+});
