@@ -20,7 +20,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Test: month boundary
 - [x] Test: year boundary
 - [x] Test: daylight-saving zones
-- [ ] Test: 0-decimal currency
+- [x] Test: 0-decimal currency
 - [ ] Test: 2-decimal currency
 - [ ] Test: 3-decimal currency
 
