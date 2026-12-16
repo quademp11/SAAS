@@ -26,7 +26,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 
 ### Report framework
 - [x] One typed definition per report (filters, columns, totals, permission)
-- [ ] One runner
+- [x] One runner
 - [ ] One Excel exporter
 - [ ] One PDF exporter
 - [ ] Excel and PDF exports use the same data as the screen
