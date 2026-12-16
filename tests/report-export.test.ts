@@ -1,8 +1,9 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { inflateSync } from "node:zlib";
 import * as XLSX from "xlsx";
 import { defineReport } from "../src/server/reports/definition";
 import { runReport, type ReportResult } from "../src/server/reports/runner";
-import { reportHeaderRow, reportSheetRows, reportToXlsx, reportTotalsRow } from "../src/server/report-export";
+import { reportHeaderRow, reportSheetRows, reportToPdf, reportToXlsx, reportTotalsRow } from "../src/server/report-export";
 import { freshDatabase } from "./support/db";
 import { ownerWithBusiness } from "./support/fixtures";
 
@@ -58,6 +59,43 @@ function readWorkbook(bytes: Uint8Array): (string | number | boolean | null)[][]
   return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" }) as (string | number | boolean | null)[][];
 }
 
+/** Read the drawn text back out of a PDF made by pdf-lib. */
+function pdfText(bytes: Uint8Array): string {
+  const raw = Buffer.from(bytes).toString("latin1");
+  const drawn: string[] = [];
+  const streamPattern = /(?<!end)stream\r?\n/g;
+  let match: RegExpExecArray | null;
+  while ((match = streamPattern.exec(raw)) !== null) {
+    const start = match.index + match[0].length;
+    const end = raw.indexOf("endstream", start);
+    if (end === -1) continue;
+    let content = Buffer.from(raw.slice(start, end), "latin1");
+    const dictionaryStart = raw.lastIndexOf("<<", match.index);
+    const dictionary = raw.slice(dictionaryStart, match.index);
+    if (dictionary.includes("/FlateDecode")) {
+      try {
+        content = inflateSync(content);
+      } catch {
+        continue;
+      }
+    }
+    const text = content.toString("latin1");
+    if (!text.includes("Tj")) continue;
+    // pdf-lib writes text as a hex string <...> Tj; literal (...) Tj is accepted too.
+    const shown = /(?:\((?<literal>(?:[^()\\]|\\.)*)\)|<(?<hex>[0-9A-Fa-f\s]+)>)\s*Tj/g;
+    let token: RegExpExecArray | null;
+    while ((token = shown.exec(text)) !== null) {
+      if (token.groups?.literal !== undefined) {
+        drawn.push(token.groups.literal.replace(/\\([()\\])/g, "$1"));
+      } else {
+        const hex = (token.groups?.hex ?? "").replace(/\s+/g, "");
+        drawn.push(Buffer.from(hex, "hex").toString("latin1"));
+      }
+    }
+  }
+  return drawn.join("\n");
+}
+
 describe("the one Excel report exporter", () => {
   test("the workbook carries the report title, headings, rows and totals", async () => {
     const result = await fixtureResult();
@@ -93,5 +131,28 @@ describe("the one Excel report exporter", () => {
     result.totals.forEach((cell, columnIndex) => {
       expect(sheet[reportTotalsRow(result)]![columnIndex]).toBe(cell.numeric ?? cell.text);
     });
+  });
+});
+
+describe("the one PDF report exporter", () => {
+  test("the PDF carries the header, headings, every row, totals and notes", async () => {
+    const result = await fixtureResult();
+    const bytes = await reportToPdf(result);
+    expect(Buffer.from(bytes).toString("latin1").startsWith("%PDF-")).toBe(true);
+
+    const text = pdfText(bytes);
+    expect(text).toContain("Export fixture");
+    expect(text).toContain("Export Co");
+    expect(text).toContain("This month: 2026-06-01 to 2026-06-30");
+    expect(text).toContain("Currency AED");
+    expect(text).toContain("Basis: Accrual");
+    expect(text).toContain("Net sales");
+    for (const row of result.rows) {
+      for (const cell of row) {
+        if (cell.text) expect(text).toContain(cell.text);
+      }
+    }
+    expect(text).toContain("1,300.50");
+    expect(text).toContain("A note under the table.");
   });
 });

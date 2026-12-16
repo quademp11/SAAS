@@ -56,7 +56,7 @@ export type ReportResult = {
   period: { preset: ReportPreset; label: string; from: string; to: string; today: string };
   comparison: ReportComparison | null;
   filters: { key: string; label: string; value: string; display: string }[];
-  columns: { key: string; label: string; kind: ReportColumnKind; align: ReportAlign }[];
+  columns: { key: string; label: string; kind: ReportColumnKind; align: ReportAlign; width: number | null }[];
   rows: ReportCell[][];
   totals: ReportCell[];
   notes: string[];
@@ -225,6 +225,7 @@ export async function runReport<Row extends ReportRow>(
         label: column.label,
         kind: column.kind,
         align: column.align ?? defaultAlign(column.kind),
+        width: column.width ?? null,
       })),
       rows,
       totals,

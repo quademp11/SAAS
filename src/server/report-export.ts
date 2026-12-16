@@ -4,6 +4,7 @@
  * never show different data from the screen.
  */
 
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import * as XLSX from "xlsx";
 import type { ReportResult } from "./reports/runner";
 
@@ -40,4 +41,170 @@ export function reportToXlsx(result: ReportResult): Uint8Array {
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(reportSheetRows(result)), "Report");
   const bytes = XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer;
   return new Uint8Array(bytes);
+}
+
+/* --------------------------------------------------------------- the PDF */
+
+const PAGE_WIDTH = 595.28;
+const PAGE_HEIGHT = 841.89;
+const MARGIN = 40;
+const CELL_SIZE = 8.5;
+
+/** The standard PDF fonts are WinAnsi; anything outside it is replaced. */
+function cleanPdfText(text: string): string {
+  return text.replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "?");
+}
+
+function fitText(text: string, font: { widthOfTextAtSize: (text: string, size: number) => number }, size: number, maxWidth: number): string {
+  const clean = cleanPdfText(text);
+  if (font.widthOfTextAtSize(clean, size) <= maxWidth) return clean;
+  let trimmed = clean;
+  while (trimmed.length > 1 && font.widthOfTextAtSize(`${trimmed}...`, size) > maxWidth) {
+    trimmed = trimmed.slice(0, -1);
+  }
+  return `${trimmed}...`;
+}
+
+/** Column widths: a declared width wins; otherwise the kind sets the weight. */
+function reportColumnWidths(columns: ReportResult["columns"], usable: number): number[] {
+  const weights = columns.map((column) =>
+    column.width ?? (column.kind === "money" ? 92 : column.kind === "number" ? 62 : column.kind === "date" ? 70 : 140),
+  );
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  if (total <= 0) return columns.map(() => usable / columns.length);
+  return weights.map((weight) => (weight / total) * usable);
+}
+
+/**
+ * One A4 report: header, table, totals and notes. Rows that run off the page
+ * continue on a new page with the column headings repeated. Every string drawn
+ * comes from the runner result, so the PDF cannot disagree with the screen.
+ */
+export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const ink = rgb(0.12, 0.13, 0.15);
+  const muted = rgb(0.4, 0.42, 0.46);
+  const rule = rgb(0.85, 0.86, 0.89);
+  const usable = PAGE_WIDTH - MARGIN * 2;
+  const widths = reportColumnWidths(result.columns, usable);
+
+  let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+  let y = PAGE_HEIGHT - MARGIN;
+
+  // Report header.
+  page.drawText(fitText(result.title, bold, 15, usable), { x: MARGIN, y: y - 12, size: 15, font: bold, color: ink });
+  y -= 27;
+  page.drawText(fitText(result.businessName, regular, 9, usable), { x: MARGIN, y, size: 9, font: regular, color: muted });
+  y -= 12;
+  page.drawText(fitText(`${result.period.label}: ${result.period.from} to ${result.period.to}`, regular, 9, usable), {
+    x: MARGIN,
+    y,
+    size: 9,
+    font: regular,
+    color: muted,
+  });
+  y -= 12;
+  const filterText = result.filters.map((filter) => `${filter.label}: ${filter.display}`).join("  |  ");
+  page.drawText(fitText(`Currency ${result.currency}${filterText ? `  |  ${filterText}` : ""}`, regular, 9, usable), {
+    x: MARGIN,
+    y,
+    size: 9,
+    font: regular,
+    color: muted,
+  });
+  y -= 18;
+
+  const drawTableHeader = () => {
+    let x = MARGIN;
+    result.columns.forEach((column, index) => {
+      const width = widths[index]!;
+      const label = fitText(column.label, bold, CELL_SIZE, width - 6);
+      const labelWidth = bold.widthOfTextAtSize(label, CELL_SIZE);
+      page.drawText(label, {
+        x: column.align === "right" ? x + width - 4 - labelWidth : x,
+        y,
+        size: CELL_SIZE,
+        font: bold,
+        color: muted,
+      });
+      x += width;
+    });
+    y -= 5;
+    page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_WIDTH - MARGIN, y }, thickness: 0.6, color: rule });
+    y -= 13;
+  };
+  drawTableHeader();
+
+  const newPageIfNeeded = (needed: number) => {
+    if (y - needed >= MARGIN + 20) return;
+    page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    y = PAGE_HEIGHT - MARGIN;
+    page.drawText(fitText(`${result.title} (continued)`, bold, 9, usable), {
+      x: MARGIN,
+      y: y - 8,
+      size: 9,
+      font: bold,
+      color: muted,
+    });
+    y -= 24;
+    drawTableHeader();
+  };
+
+  for (const row of result.rows) {
+    newPageIfNeeded(13);
+    let x = MARGIN;
+    row.forEach((cell, index) => {
+      const column = result.columns[index]!;
+      const width = widths[index]!;
+      const text = fitText(cell.text, regular, CELL_SIZE, width - 6);
+      const textWidth = regular.widthOfTextAtSize(text, CELL_SIZE);
+      page.drawText(text, {
+        x: column.align === "right" ? x + width - 4 - textWidth : x,
+        y,
+        size: CELL_SIZE,
+        font: regular,
+        color: ink,
+      });
+      x += width;
+    });
+    y -= 13;
+  }
+
+  if (result.rows.length === 0) {
+    page.drawText("No data in this period.", { x: MARGIN, y, size: 9, font: regular, color: muted });
+    y -= 13;
+  }
+
+  newPageIfNeeded(28);
+  y += 4;
+  page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_WIDTH - MARGIN, y }, thickness: 0.6, color: rule });
+  y -= 12;
+  let totalX = MARGIN;
+  result.totals.forEach((cell, index) => {
+    const column = result.columns[index]!;
+    const width = widths[index]!;
+    const text = fitText(cell.text, bold, CELL_SIZE, width - 6);
+    if (text) {
+      const textWidth = bold.widthOfTextAtSize(text, CELL_SIZE);
+      page.drawText(text, {
+        x: column.align === "right" ? totalX + width - 4 - textWidth : totalX,
+        y,
+        size: CELL_SIZE,
+        font: bold,
+        color: ink,
+      });
+    }
+    totalX += width;
+  });
+  y -= 18;
+
+  for (const note of result.notes) {
+    newPageIfNeeded(12);
+    page.drawText(fitText(note, regular, 8.5, usable), { x: MARGIN, y, size: 8.5, font: regular, color: muted });
+    y -= 12;
+  }
+
+  return pdf.save();
 }
