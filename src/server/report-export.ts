@@ -91,11 +91,15 @@ export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
   const ink = rgb(0.12, 0.13, 0.15);
   const muted = rgb(0.4, 0.42, 0.46);
   const rule = rgb(0.85, 0.86, 0.89);
-  const usable = PAGE_WIDTH - MARGIN * 2;
+  // Wide reports use landscape so their columns have room for the full text.
+  const landscape = result.columns.length > 6;
+  const pageWidth = landscape ? PAGE_HEIGHT : PAGE_WIDTH;
+  const pageHeight = landscape ? PAGE_WIDTH : PAGE_HEIGHT;
+  const usable = pageWidth - MARGIN * 2;
   const widths = reportColumnWidths(result.columns, usable);
 
-  let page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-  let y = PAGE_HEIGHT - MARGIN;
+  let page = pdf.addPage([pageWidth, pageHeight]);
+  let y = pageHeight - MARGIN;
 
   // Report header.
   page.drawText(fitText(result.title, bold, 15, usable), { x: MARGIN, y: y - 12, size: 15, font: bold, color: ink });
@@ -136,15 +140,15 @@ export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
       x += width;
     });
     y -= 5;
-    page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_WIDTH - MARGIN, y }, thickness: 0.6, color: rule });
+    page.drawLine({ start: { x: MARGIN, y }, end: { x: pageWidth - MARGIN, y }, thickness: 0.6, color: rule });
     y -= 13;
   };
   drawTableHeader();
 
   const newPageIfNeeded = (needed: number) => {
     if (y - needed >= MARGIN + 20) return;
-    page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-    y = PAGE_HEIGHT - MARGIN;
+    page = pdf.addPage([pageWidth, pageHeight]);
+    y = pageHeight - MARGIN;
     page.drawText(fitText(`${result.title} (continued)`, bold, 9, usable), {
       x: MARGIN,
       y: y - 8,
@@ -183,7 +187,7 @@ export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
 
   newPageIfNeeded(28);
   y += 4;
-  page.drawLine({ start: { x: MARGIN, y }, end: { x: PAGE_WIDTH - MARGIN, y }, thickness: 0.6, color: rule });
+  page.drawLine({ start: { x: MARGIN, y }, end: { x: pageWidth - MARGIN, y }, thickness: 0.6, color: rule });
   y -= 12;
   let totalX = MARGIN;
   result.totals.forEach((cell, index) => {

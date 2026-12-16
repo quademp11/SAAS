@@ -1,4 +1,6 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { inflateSync } from "node:zlib";
+import * as XLSX from "xlsx";
 import { parseMoney } from "../src/domain/money";
 import type { InvoiceLineInput } from "../src/domain/invoice";
 import { createCreditNote } from "../src/server/credit-notes";
@@ -7,6 +9,8 @@ import { withTenant, type Db } from "../src/server/db";
 import { createDraft, finalizeInvoice } from "../src/server/invoices";
 import { createPayment, listPaymentMethods } from "../src/server/payments";
 import type { PermissionContext } from "../src/server/rbac";
+import { exportReport, reportHeaderRow, reportTotalsRow } from "../src/server/report-export";
+import type { ReportDefinition, ReportRow } from "../src/server/reports/definition";
 import {
   assertReceivablesAgeingReconciles,
   assertSalesSummaryReconciles,
@@ -56,6 +60,47 @@ async function sell(
 function totalMinor(result: ReportResult, key: string): bigint {
   const index = result.columns.findIndex((column) => column.key === key);
   return parseMoney(result.totals[index]!.text, result.currency);
+}
+
+/** Read every text string drawn in a PDF made by pdf-lib. */
+function pdfText(bytes: Uint8Array): string {
+  const raw = Buffer.from(bytes).toString("latin1");
+  const drawn: string[] = [];
+  const streamPattern = /(?<!end)stream\r?\n/g;
+  let match: RegExpExecArray | null;
+  while ((match = streamPattern.exec(raw)) !== null) {
+    const start = match.index + match[0].length;
+    const end = raw.indexOf("endstream", start);
+    if (end === -1) continue;
+    let content = Buffer.from(raw.slice(start, end), "latin1");
+    const dictionaryStart = raw.lastIndexOf("<<", match.index);
+    if (raw.slice(dictionaryStart, match.index).includes("/FlateDecode")) {
+      try {
+        content = inflateSync(content);
+      } catch {
+        continue;
+      }
+    }
+    const text = content.toString("latin1");
+    if (!text.includes("Tj")) continue;
+    const shown = /(?:\((?<literal>(?:[^()\\]|\\.)*)\)|<(?<hex>[0-9A-Fa-f\s]+)>)\s*Tj/g;
+    let token: RegExpExecArray | null;
+    while ((token = shown.exec(text)) !== null) {
+      if (token.groups?.literal !== undefined) {
+        drawn.push(token.groups.literal.replace(/\\([()\\])/g, "$1"));
+      } else {
+        const hex = (token.groups?.hex ?? "").replace(/\s+/g, "");
+        drawn.push(Buffer.from(hex, "hex").toString("latin1"));
+      }
+    }
+  }
+  return drawn.join("\n");
+}
+
+function workbookRows(bytes: Uint8Array): unknown[][] {
+  const workbook = XLSX.read(bytes, { type: "array" });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]!]!;
+  return XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: "" }) as unknown[][];
 }
 
 describe("report reconciliations", () => {
@@ -215,5 +260,67 @@ describe("report reconciliations", () => {
     // +99.00 invoice, -400.00 payment.
     expect(reconciliation20.ageingTotalMinor).toBe("214900");
     expect(reconciliation20.receivableMinor).toBe("214900");
+  });
+
+  test("the Excel and PDF exports equal the screen result for both reports", async () => {
+    const { db } = await freshDatabase();
+    const owner = await ownerWithBusiness(db, "Export Recon Co");
+    const ctx = owner.ctx;
+    const customerId = await addCustomer(db, ctx, owner.businessId, "Export Customer");
+    const first = await sell(db, ctx, customerId, "2026-06-03", 100000, 500, "2026-06-20");
+    await sell(db, ctx, customerId, "2026-06-10", 40000, 500, "2026-07-10");
+    await createCreditNote(db, ctx, {
+      invoiceId: first,
+      issueDate: "2026-06-11",
+      reason: "Returned goods",
+      lines: [line(10000, 500)],
+    });
+
+    const options = {
+      preset: "custom" as const,
+      from: "2026-06-01",
+      to: "2026-06-30",
+      now: new Date("2026-07-01T10:00:00Z"),
+    };
+
+    async function check<Row extends ReportRow>(definition: ReportDefinition<Row>) {
+      const screen = await runReport(db, ctx, definition, options);
+      expect(screen.rows.length).toBeGreaterThan(0);
+
+      for (const format of ["xlsx", "pdf"] as const) {
+        const file = await exportReport(db, ctx, definition, options, format);
+        expect(file.result).toEqual(screen);
+
+        if (format === "xlsx") {
+          const rows = workbookRows(file.bytes);
+          const header = reportHeaderRow(screen);
+          expect(rows[header]).toEqual(screen.columns.map((column) => column.label));
+          screen.rows.forEach((row, rowIndex) => {
+            row.forEach((cell, columnIndex) => {
+              expect(rows[header + 1 + rowIndex]![columnIndex]).toBe(cell.numeric ?? cell.text);
+            });
+          });
+          screen.totals.forEach((cell, columnIndex) => {
+            expect(rows[reportTotalsRow(screen)]![columnIndex]).toBe(cell.numeric ?? cell.text);
+          });
+        } else {
+          expect(Buffer.from(file.bytes).toString("latin1").startsWith("%PDF-")).toBe(true);
+          const text = pdfText(file.bytes);
+          expect(text).toContain(screen.title);
+          expect(text).toContain(screen.businessName);
+          for (const row of screen.rows) {
+            for (const cell of row) {
+              if (cell.text) expect(text).toContain(cell.text);
+            }
+          }
+          for (const cell of screen.totals) {
+            if (cell.text) expect(text).toContain(cell.text);
+          }
+        }
+      }
+    }
+
+    await check(salesSummaryReport);
+    await check(receivablesAgeingReport);
   });
 });
