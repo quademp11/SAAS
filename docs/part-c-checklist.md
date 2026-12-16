@@ -32,7 +32,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Excel and PDF exports use the same data as the screen
 
 ### Reports
-- [ ] Sales summary report
+- [x] Sales summary report
 - [ ] Receivables ageing report
 
 ### Reconciliation tests that fail the build

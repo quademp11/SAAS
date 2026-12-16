@@ -170,6 +170,7 @@ export async function runReport<Row extends ReportRow>(
 
     const payload = await definition.run({
       tx,
+      businessId: context.businessId,
       business,
       period,
       previous: previousRange,
@@ -190,6 +191,7 @@ export async function runReport<Row extends ReportRow>(
       };
       const previousPayload = await definition.run({
         tx,
+        businessId: context.businessId,
         business,
         period: previousPeriodValue,
         previous: null,

@@ -46,6 +46,7 @@ export type ReportFilters = Record<string, string>;
 
 export type ReportContext = {
   tx: Tx;
+  businessId: string;
   business: ReportBusiness;
   period: ResolvedPeriod;
   /** Set only when the caller asked to compare with the previous period. */
