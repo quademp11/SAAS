@@ -1,5 +1,63 @@
 # Progress
 
+## Part C1: reporting foundations — 16 December 2026
+
+**Status:** all 28 Part C1 checklist items are done and ticked in
+`docs/part-c-checklist.md`. The work was committed one checklist item at a time.
+Part C2 and Part C3 were not started.
+
+### What is built
+
+- **Report period module** (`src/domain/report-period.ts`,
+  `src/server/report-business.ts`): business time zone, fiscal year start
+  month, presets (today, yesterday, this week Monday to Sunday, this month,
+  last month, this quarter, fiscal year to date, custom), and a previous
+  period of equal length that ends the day before. Dates are calendar strings;
+  day arithmetic does not depend on daylight-saving shifts.
+- **Report framework** (`src/server/reports/definition.ts`,
+  `src/server/reports/runner.ts`, `src/server/report-export.ts`): one typed
+  definition per report (filters, columns, totals, permission), one runner,
+  one Excel exporter, one PDF exporter, and one `exportReport` entry that
+  checks `export.data` and writes both files from the same runner result. PDFs
+  with more than six columns switch to landscape.
+- **Reports**: sales summary (daily finalized invoices and credit notes, with
+  invoice and credit-note columns kept apart and "Net after credits" equal to
+  invoices minus credit notes); receivables ageing as of the period end (open
+  invoices, opening balances, write-offs and reversals, and walk-in invoices
+  under "(No customer)"); documents dated after the as-of date are left out.
+- **Reconciliations** (`src/server/reports/reconciliation.ts`): sales report
+  equals invoices minus credit notes; ageing total equals receivable account
+  1100 as of the period end; Excel and PDF exports equal the runner result for
+  both reports.
+
+### Verified
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass after every checklist item |
+| `bun run test` (PGlite) | 253 pass, 2 skip (real-Postgres only), 0 fail across 26 files, 91.34 s |
+| `bun test tests/report-period.test.ts` | 26 pass |
+| `bun test tests/report-currency.test.ts` | 3 pass (JPY, AED, KWD) |
+| `bun test tests/reports-framework.test.ts` | 6 pass |
+| `bun test tests/report-export.test.ts` | 5 pass |
+| `bun test tests/reports.test.ts` | 3 pass |
+| `bun test tests/report-reconciliation.test.ts` | 3 pass |
+
+### Not verified
+
+- **No report screen or API route was built in C1.** "Export equals screen"
+  compares the files with the runner result that a screen renders, not with a
+  rendered page. There is no route in `ENDPOINT_POLICIES` for reports yet.
+- **PGlite only.** The suite did not run on real PostgreSQL here; the two
+  real-Postgres concurrency tests are skipped.
+- **PDFs were checked by reading their text back, not opened in a viewer.**
+  Wide PDFs use landscape; there are no page numbers, brand header or footer
+  yet (Part C3).
+- **No production build, browser check or screenshot review was run for C1.**
+- **CI for this push is checked once after pushing** and recorded below if it
+  answers.
+- **Part C2 and Part C3 are not started.**
+
 ## Expenses and money accounts — 14 December 2026
 
 **Status:** Part A's small items are done, and Part B is built and proven by

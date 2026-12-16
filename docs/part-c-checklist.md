@@ -1,6 +1,6 @@
 # Part C report work checklist
 
-Nothing is ticked yet. Tick an item only when its work is done and checked.
+Tick an item only when its work is done and checked.
 
 ## PART C1: reporting foundations
 
