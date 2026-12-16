@@ -160,4 +160,24 @@ describe("date presets", () => {
       to: "2026-12-31",
     });
   });
+
+  test("last month is the whole previous month, across a year start", () => {
+    expect(resolvePreset({ preset: "last_month", today: "2026-06-15" })).toMatchObject({
+      label: "Last month",
+      from: "2026-05-01",
+      to: "2026-05-31",
+    });
+    expect(resolvePreset({ preset: "last_month", today: "2026-01-01" })).toMatchObject({
+      from: "2025-12-01",
+      to: "2025-12-31",
+    });
+    expect(resolvePreset({ preset: "last_month", today: "2026-03-31" })).toMatchObject({
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
+    expect(resolvePreset({ preset: "last_month", today: "2024-03-01" })).toMatchObject({
+      from: "2024-02-01",
+      to: "2024-02-29",
+    });
+  });
 });

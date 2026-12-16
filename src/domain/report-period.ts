@@ -156,6 +156,12 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
       const bounds = monthBounds(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
       return { preset, label: "This month", ...bounds, today };
     }
+    case "last_month": {
+      const year = Number(today.slice(0, 4));
+      const month = Number(today.slice(5, 7));
+      const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+      return { preset, label: "Last month", ...monthBounds(previous.year, previous.month), today };
+    }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }
