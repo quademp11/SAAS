@@ -9,7 +9,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Fiscal year start
 - [x] Date presets: today
 - [x] Date presets: yesterday
-- [ ] Date presets: this week
+- [x] Date presets: this week
 - [ ] Date presets: this month
 - [ ] Date presets: last month
 - [ ] Date presets: this quarter

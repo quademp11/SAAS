@@ -131,6 +131,13 @@ export function resolvePreset(input: ResolvePeriodInput): ResolvedPeriod {
       const date = addDays(today, -1);
       return { preset, label: "Yesterday", from: date, to: date, today };
     }
+    case "this_week": {
+      // Weeks run Monday to Sunday.
+      const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+      const sinceMonday = (weekday + 6) % 7;
+      const from = addDays(today, -sinceMonday);
+      return { preset, label: "This week", from, to: addDays(from, 6), today };
+    }
     default:
       throw new Error(`Unknown date preset: ${String(preset)}`);
   }

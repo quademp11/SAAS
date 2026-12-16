@@ -119,4 +119,25 @@ describe("date presets", () => {
       to: "2026-12-31",
     });
   });
+
+  test("this week runs Monday to Sunday and can cross a month or year end", () => {
+    // 15 June 2026 is a Monday; 17 June is a Wednesday; 21 June is a Sunday.
+    for (const today of ["2026-06-15", "2026-06-17", "2026-06-21"]) {
+      expect(resolvePreset({ preset: "this_week", today })).toMatchObject({
+        label: "This week",
+        from: "2026-06-15",
+        to: "2026-06-21",
+      });
+    }
+    // Tuesday 30 June 2026: the week ends in July.
+    expect(resolvePreset({ preset: "this_week", today: "2026-06-30" })).toMatchObject({
+      from: "2026-06-29",
+      to: "2026-07-05",
+    });
+    // Thursday 31 December 2026 is in the last week of the old year.
+    expect(resolvePreset({ preset: "this_week", today: "2026-12-31" })).toMatchObject({
+      from: "2026-12-28",
+      to: "2027-01-03",
+    });
+  });
 });
