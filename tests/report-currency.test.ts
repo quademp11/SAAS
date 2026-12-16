@@ -39,4 +39,19 @@ describe("report money in 0-, 2- and 3-decimal currencies", () => {
     expect(taxExclusive(10000n, 500)).toBe(500n);
     expect((await businessCurrency("Dirham Co", "AED")).currency).toBe("AED");
   });
+
+  test("a 3-decimal currency (KWD) keeps three fractional digits", async () => {
+    expect(exponentFor("KWD")).toBe(3);
+    expect(formatMoney(125050n, "KWD")).toBe("125.050");
+    expect(formatMoney(5n, "KWD")).toBe("0.005");
+    expect(formatMoney(0n, "KWD")).toBe("0.000");
+    expect(parseMoney("125.050", "KWD")).toBe(125050n);
+    // A fourth decimal rounds half-up to the fils.
+    expect(parseMoney("125.0505", "KWD")).toBe(125051n);
+    expect(formatMoney(parseMoney("125.0505", "KWD"), "KWD")).toBe("125.051");
+    // 5% tax on 1.000 KWD is 0.050 KWD exactly in minor units.
+    expect(taxExclusive(1000n, 500)).toBe(50n);
+    expect(taxInclusive(1050n, 500)).toBe(50n);
+    expect((await businessCurrency("Dinar Co", "KWD")).currency).toBe("KWD");
+  });
 });
