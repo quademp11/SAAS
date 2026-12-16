@@ -359,3 +359,38 @@ describe("year boundaries", () => {
     expect(previousPeriod({ from: "2026-12-01", to: "2026-12-31" })).toEqual({ from: "2026-10-31", to: "2026-11-30" });
   });
 });
+
+describe("daylight-saving zones", () => {
+  test("both ends of a 23-hour and a 25-hour local day fall on the same calendar date", () => {
+    // New York springs forward on 8 March 2026: 00:30 EST is 05:30 UTC and
+    // 23:30 EDT is 03:30 UTC the next day; both are 8 March locally.
+    expect(localDateIn("America/New_York", new Date("2026-03-08T05:30:00Z"))).toBe("2026-03-08");
+    expect(localDateIn("America/New_York", new Date("2026-03-09T03:30:00Z"))).toBe("2026-03-08");
+    // New York falls back on 1 November 2026.
+    expect(localDateIn("America/New_York", new Date("2026-11-01T04:30:00Z"))).toBe("2026-11-01");
+    expect(localDateIn("America/New_York", new Date("2026-11-02T04:30:00Z"))).toBe("2026-11-01");
+    // London switches on 29 March 2026.
+    expect(localDateIn("Europe/London", new Date("2026-03-29T00:30:00Z"))).toBe("2026-03-29");
+    expect(localDateIn("Europe/London", new Date("2026-03-29T22:30:00Z"))).toBe("2026-03-29");
+    // Sydney leaves daylight saving on 5 April 2026.
+    expect(localDateIn("Australia/Sydney", new Date("2026-04-04T13:30:00Z"))).toBe("2026-04-05");
+    expect(localDateIn("Australia/Sydney", new Date("2026-04-05T13:30:00Z"))).toBe("2026-04-05");
+  });
+
+  test("period dates and day counts ignore the clock change", () => {
+    expect(resolvePreset({ preset: "this_month", today: "2026-03-15" })).toMatchObject({
+      from: "2026-03-01",
+      to: "2026-03-31",
+    });
+    expect(daysBetween("2026-03-01", "2026-03-31")).toBe(30);
+    expect(previousPeriod({ from: "2026-03-01", to: "2026-03-31" })).toEqual({
+      from: "2026-01-29",
+      to: "2026-02-28",
+    });
+    // Sunday 8 March 2026 sits in the Monday-to-Sunday week 2 to 8 March.
+    expect(resolvePreset({ preset: "this_week", today: "2026-03-08" })).toMatchObject({
+      from: "2026-03-02",
+      to: "2026-03-08",
+    });
+  });
+});

@@ -19,7 +19,7 @@ Nothing is ticked yet. Tick an item only when its work is done and checked.
 - [x] Test: 23:50 local sales
 - [x] Test: month boundary
 - [x] Test: year boundary
-- [ ] Test: daylight-saving zones
+- [x] Test: daylight-saving zones
 - [ ] Test: 0-decimal currency
 - [ ] Test: 2-decimal currency
 - [ ] Test: 3-decimal currency
