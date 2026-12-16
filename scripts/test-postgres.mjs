@@ -47,9 +47,11 @@ const FILE_TIMEOUT_MS = Number(process.env.TEST_FILE_TIMEOUT_MS ?? 10 * 60 * 100
 /** The test process in flight, so a signal to this runner can stop it too. */
 let running = null;
 
-function runFile(databaseUrl, file) {
+function runFile(databaseUrl, fileOrFiles) {
+  const files = Array.isArray(fileOrFiles) ? fileOrFiles : [fileOrFiles];
+  const label = files.join(", ");
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["test", file], {
+    const child = spawn(process.execPath, ["test", ...files], {
       stdio: "inherit",
       env: { ...process.env, TEST_DATABASE_URL: databaseUrl },
     });
@@ -58,7 +60,7 @@ function runFile(databaseUrl, file) {
     const timer = setTimeout(() => {
       timedOut = true;
       console.error(
-        `\ntest:pg — ${file} did not finish within ${Math.round(FILE_TIMEOUT_MS / 60_000)} minutes; stopping it.`,
+        `\ntest:pg — ${label} did not finish within ${Math.round(FILE_TIMEOUT_MS / 60_000)} minutes; stopping it.`,
       );
       child.kill("SIGKILL");
     }, FILE_TIMEOUT_MS);

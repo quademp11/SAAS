@@ -156,6 +156,44 @@ describe("the sales summary report", () => {
     expect(july.totals[1]!.text).toBe("0");
     expect(july.totals[4]!.text).toBe("0.00");
   });
+
+  test("orders days as calendar dates and sums large totals exactly", async () => {
+    const { db, ctx, customerId } = await setup("Large Total Co");
+    // Three invoices across two days, each 123,456,789.01 with no tax.
+    await sell(db, ctx, customerId, "2026-06-10", 12_345_678_901);
+    await sell(db, ctx, customerId, "2026-06-09", 12_345_678_901);
+    await sell(db, ctx, customerId, "2026-06-10", 12_345_678_901);
+
+    const result = await runReport(db, ctx, salesSummaryReport, {
+      preset: "custom",
+      from: "2026-06-01",
+      to: "2026-06-30",
+      now: new Date("2026-07-02T10:00:00Z"),
+    });
+    expect(result.rows.map((row) => row[0]!.text)).toEqual(["2026-06-09", "2026-06-10"]);
+    expect(result.rows[0]![2]!.text).toBe("123,456,789.01");
+    expect(result.rows[1]![2]!.text).toBe("246,913,578.02");
+    expect(result.totals[2]!.text).toBe("370,370,367.03");
+  });
+
+  test("the daylight-saving change does not move the local month boundary", async () => {
+    const { db, ctx, businessId } = await setup("DST Report Co");
+    await withTenant(db, ctx, (tx) =>
+      tx.query(`update businesses set timezone = 'America/New_York' where id = $1`, [businessId]),
+    );
+    // 03:30 UTC on 1 November 2026 is 23:30 on 31 October in New York (EDT).
+    const october = await runReport(db, ctx, salesSummaryReport, {
+      preset: "this_month",
+      now: new Date("2026-11-01T03:30:00Z"),
+    });
+    expect(october.period).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
+    // 05:30 UTC on 1 November is 01:30 on 1 November in New York.
+    const november = await runReport(db, ctx, salesSummaryReport, {
+      preset: "this_month",
+      now: new Date("2026-11-01T05:30:00Z"),
+    });
+    expect(november.period).toMatchObject({ from: "2026-11-01", to: "2026-11-30" });
+  });
 });
 
 async function addCustomer(db: Db, ctx: PermissionContext, businessId: string, name: string): Promise<string> {
