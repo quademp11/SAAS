@@ -245,6 +245,43 @@ ADMIN_DATABASE_URL="postgres://admin_app:<password>@db:5432/<db>" bun run admin:
 - **Backups** must contain the database *and* the key material, separately. A
   restored database without its key has unreadable secrets.
 
+## 7. Scheduled jobs
+
+Two jobs must be triggered by a scheduler (cron on the host, or an external
+scheduler). Neither runs inside the app process.
+
+### Email queue
+
+- **Endpoint:** `POST /api/email/cron`
+- **Secret header:** `x-email-cron-secret: <EMAIL_CRON_SECRET>`
+- **Frequency:** every minute.
+- **What it does:** claims due rows from `email_queue`, sends them through the
+  configured provider, retries with backoff up to five attempts, and recovers
+  rows abandoned in `sending` for more than five minutes.
+- **If it stops:** verification and reset emails are not delivered; the outbox
+  (or provider) backlog grows. The job-status endpoint reports the last
+  successful send (`emailQueue.lastSuccessAt`). The dashboard does not warn
+  about email, because email delivery is platform-wide, not per business.
+
+### Recurring expenses
+
+- **Endpoint:** `POST /api/businesses/:businessId/expenses/recurring/run`
+- **Secret header:** `x-expense-cron-secret: <EXPENSE_CRON_SECRET>` (falls back
+  to `EMAIL_CRON_SECRET`)
+- **Frequency:** daily (early morning in the business time zone).
+- **What it does:** creates one expense per due template and period, advances
+  `next_run_on`, and records `last_error` / `failure_count` on failure.
+- **If it stops:** due templates accumulate; the dashboard shows a warning and
+  the job-status endpoint reports `recurringExpenses.failed` and `.due`. A
+  failed run leaves the due date in place, so the next run retries it.
+
+### Job status
+
+- **Endpoint:** `GET /api/businesses/:businessId/jobs/status`
+- **Permission:** `jobs.read` (owner and admin only).
+- **Returns:** last successful run of each job, plus counts of failed and due
+  recurring templates.
+
 ## 6. What staging still cannot do
 
 - **No real email.** Sandbox outbox only; a real user cannot verify or reset

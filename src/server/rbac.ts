@@ -35,6 +35,7 @@ export const PERMISSIONS = [
   "expenses.write",
   "expenses.approve",
   "accounts.manage",
+  "jobs.read",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -183,6 +184,7 @@ export const ENDPOINT_POLICIES = {
   "DELETE /api/businesses/:businessId/views/:viewId": "business.read",
 
   "GET /api/businesses/:businessId/dashboard": "business.read",
+  "GET /api/businesses/:businessId/jobs/status": "jobs.read",
   "GET /api/businesses/:businessId/reports": "business.read",
   "GET /api/businesses/:businessId/reports/:reportId": "business.read",
   "GET /api/businesses/:businessId/reports/:reportId/export": "export.data",

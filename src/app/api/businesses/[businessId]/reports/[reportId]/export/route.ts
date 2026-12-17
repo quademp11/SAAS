@@ -2,6 +2,7 @@ import { database } from "@/server/database";
 import { errorResponse, requireBusiness } from "@/server/http";
 import { exportReport } from "@/server/report-export";
 import { reportDefinitionFrom, reportOptionsFromQuery } from "@/server/reports/api";
+import { publicRateLimit } from "@/server/public-rate-limit";
 
 type Params = { params: Promise<{ businessId: string; reportId: string }> };
 
@@ -10,6 +11,15 @@ export async function GET(request: Request, { params }: Params) {
     const db = database();
     const { businessId, reportId } = await params;
     const context = await requireBusiness(db, request, businessId, "export.data");
+    const limited = publicRateLimit(`export:${context.userId}`);
+    if (!limited.ok) {
+      const response = new Response(JSON.stringify({ error: { code: "rate_limited", message: "Too many requests" } }), {
+        status: 429,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+      response.headers.set("retry-after", String((limited as { retryAfterSeconds: number }).retryAfterSeconds));
+      return response;
+    }
     const definition = reportDefinitionFrom(reportId);
     const query = new URL(request.url).searchParams;
     const format = query.get("format")?.trim() || "pdf";
