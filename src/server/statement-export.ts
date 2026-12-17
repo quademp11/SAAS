@@ -5,6 +5,7 @@
 
 import * as XLSX from "xlsx";
 import { formatMoney } from "@/domain/money";
+import { localDateIn } from "@/domain/report-period";
 import { renderStatementPdf } from "@/domain/statement-pdf";
 import { brand } from "@/lib/brand";
 import { getCustomerLedger } from "./customer-ledger";
@@ -32,7 +33,7 @@ export async function customerStatementPdf(
     customerPhone: ledger.customer.phone,
     customerEmail: ledger.customer.email,
     currency: ledger.currency,
-    generatedAt: ledger.generatedAt,
+    generatedAt: localDateIn(business.timezone, new Date(ledger.generatedAt)),
     balanceMinor: ledger.balanceMinor,
     creditLimitMinor: ledger.creditLimitMinor,
     ageing: ledger.ageing,
@@ -46,13 +47,13 @@ export async function customerStatementXlsx(
   context: PermissionContext,
   customerId: string,
 ): Promise<Uint8Array> {
-  const { ledger } = await ledgerWithBusiness(db, context, customerId);
+  const { ledger, business } = await ledgerWithBusiness(db, context, customerId);
   const money = (value: string | number | bigint) => Number(formatMoney(BigInt(value), ledger.currency).replace(/,/g, ""));
 
   const statement: (string | number)[][] = [
     [`Statement for ${ledger.customer.name}`],
     [`Currency`, ledger.currency],
-    [`Generated`, ledger.generatedAt.slice(0, 10)],
+    [`Generated`, localDateIn(business.timezone, new Date(ledger.generatedAt))],
     [],
     ["Date", "Description", "Reference", "Debit", "Credit", "Balance"],
     ...[...ledger.entries]

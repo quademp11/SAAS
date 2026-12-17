@@ -446,7 +446,7 @@ export default function OnboardingPage() {
           </div>
           {ends ? (
             <p className="mt-5 text-[10.5px] text-muted">
-              {t("onboarding.done.trialEnds", { date: ends.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) })}
+              {t("onboarding.done.trialEnds", { date: ends.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: state.timezone }) })}
             </p>
           ) : null}
         </main>

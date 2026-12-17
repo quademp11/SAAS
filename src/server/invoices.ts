@@ -182,7 +182,11 @@ type InvoiceLineRow = {
 function isoDate(value: string | Date | null): string | null {
   if (value === null) return null;
   if (typeof value === "string") return value.slice(0, 10);
-  return value.toISOString().slice(0, 10);
+  // node-postgres turns a `date` into local midnight, so UTC would report the
+  // day before in a positive offset. Read the local parts instead.
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${value.getFullYear()}-${month}-${day}`;
 }
 
 async function customerSnapshot(tx: Tx, businessId: string, customerId: string | null | undefined) {

@@ -35,7 +35,7 @@ async function call(url: string, method: "GET" | "POST" | "DELETE", body?: unkno
 function when(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "unknown";
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  return date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 }
 
 /* --------------------------------------------------------------- sessions */

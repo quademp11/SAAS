@@ -19,6 +19,7 @@
  */
 
 import { formatMoney } from "@/domain/money";
+import { localDateIn } from "@/domain/report-period";
 import { getCustomer, type Customer } from "./customers";
 import { withTenant, type Db, type Tx } from "./db";
 import type { PermissionContext } from "./rbac";
@@ -82,7 +83,11 @@ type RawLine = {
 
 function isoDate(value: Date | string | null): string {
   if (!value) return "";
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${value.getFullYear()}-${month}-${day}`;
+  }
   return String(value).slice(0, 10);
 }
 
@@ -98,13 +103,17 @@ async function readBusiness(
   tx: Tx,
   businessId: string,
   customerId: string,
-): Promise<{ currency: string; mode: CustomerLedger["creditLimitMode"] }> {
-  const rows = await tx.query<{ currency: string; credit_limit_mode: CustomerLedger["creditLimitMode"] }>(
-    `select currency, credit_limit_mode from businesses where id = $1`,
+): Promise<{ currency: string; mode: CustomerLedger["creditLimitMode"]; timezone: string }> {
+  const rows = await tx.query<{ currency: string; credit_limit_mode: CustomerLedger["creditLimitMode"]; timezone: string }>(
+    `select currency, credit_limit_mode, timezone from businesses where id = $1`,
     [businessId],
   );
   void customerId;
-  return { currency: rows[0]?.currency ?? "AED", mode: (rows[0]?.credit_limit_mode ?? "warn") as CustomerLedger["creditLimitMode"] };
+  return {
+    currency: rows[0]?.currency ?? "AED",
+    mode: (rows[0]?.credit_limit_mode ?? "warn") as CustomerLedger["creditLimitMode"],
+    timezone: rows[0]?.timezone ?? "UTC",
+  };
 }
 
 export async function getCustomerLedger(
@@ -357,7 +366,7 @@ export async function getCustomerLedger(
       { label: "61–90 days", minor: 0n },
       { label: "Over 90 days", minor: 0n },
     ];
-    const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`).getTime();
+    const today = new Date(`${localDateIn(business.timezone, now)}T00:00:00Z`).getTime();
     for (const invoice of openInvoices) {
       const due = invoice.dueDate ? new Date(`${invoice.dueDate}T00:00:00Z`).getTime() : today;
       const lateDays = Math.floor((today - due) / 86_400_000);

@@ -1,4 +1,7 @@
 import { allCustomers, CUSTOMER_SORTS } from "@/server/customers";
+import { localDateIn } from "@/domain/report-period";
+import { reportBusiness } from "@/server/report-business";
+import { withTenant } from "@/server/db";
 import { database } from "@/server/database";
 import { ValidationError } from "@/server/errors";
 import { errorResponse, requireBusiness } from "@/server/http";
@@ -109,7 +112,8 @@ export async function GET(request: Request, context: { params: Promise<{ busines
     params.archived = url.searchParams.get("archived") === "all" ? "all" : params.archived;
 
     const exportData = await rowsFor(db, ctx, entity, params);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const timezone = await withTenant(db, ctx, async (tx) => (await reportBusiness(tx, businessId)).timezone);
+    const stamp = localDateIn(timezone);
     const fileName = `${safeFileName(exportData.name)}-${stamp}.${format}`;
 
     if (format === "xlsx") {

@@ -146,7 +146,7 @@ export default async function ChecksPage({
                 {checks.map((row, index) => (
                   <tr key={`${row.key}-${index}`} className="border-t border-line align-top">
                     <td className="py-1.5 font-mono">{row.key}</td>
-                    <td className="py-1.5 text-muted">{new Date(row.ran_at).toLocaleString()}</td>
+                    <td className="py-1.5 text-muted">{new Date(row.ran_at).toLocaleString("en-GB", { timeZone: "UTC" })}</td>
                     <td className="py-1.5">
                       <span className={`badge ${row.ok ? "badge-good" : "badge-bad"}`}>
                         {row.ok ? "pass" : "fail"}

@@ -218,7 +218,7 @@ export default async function SettingPage({
                 <li key={row.version} className="rounded-md border border-line px-3 py-2 text-[12px]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium">v{row.version}{index === 0 ? " · current" : ""}</span>
-                    <span className="text-[11px] text-muted">{new Date(row.at).toLocaleString()}</span>
+                    <span className="text-[11px] text-muted">{new Date(row.at).toLocaleString("en-GB", { timeZone: "UTC" })}</span>
                   </div>
                   <div className="mt-0.5 text-[11.5px] text-muted">{row.reason}</div>
                   <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap break-all font-mono text-[11px] text-ink-2">{row.display}</pre>

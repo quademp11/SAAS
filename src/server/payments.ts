@@ -71,7 +71,10 @@ type LockedInvoice = {
 };
 
 function isoDate(value: string | Date): string {
-  return typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  if (typeof value === "string") return value.slice(0, 10);
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${value.getFullYear()}-${month}-${day}`;
 }
 
 async function lockInvoices(tx: Tx, businessId: string, ids: string[]): Promise<Map<string, LockedInvoice>> {
