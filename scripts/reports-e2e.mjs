@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { mkdirSync, writeFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -134,8 +134,44 @@ function extractPdfText(bytes) {
   }
 }
 
+function assertPdfFitsPage(bytes, label) {
+  const tmp = join(tmpdir(), `fit-${process.pid}-${Date.now()}.pdf`);
+  try {
+    writeFileSync(tmp, bytes);
+    const xml = execFileSync("pdftotext", ["-bbox-layout", tmp, "-"], { encoding: "utf8" });
+    const pageWidths = [...xml.matchAll(/<page[^>]*width="([\d.]+)"/g)].map((m) => Number(m[1]));
+    const words = [...xml.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">/g)];
+    for (const word of words) {
+      const xmin = Number(word[1]);
+      const xmax = Number(word[3]);
+      const pageWidth = pageWidths[0] ?? 595;
+      if (xmin < 20 || xmax > pageWidth - 20) {
+        throw new Error(`${label}: text overflows the page (${xmin.toFixed(1)}-${xmax.toFixed(1)} of ${pageWidth})`);
+      }
+    }
+  } finally {
+    try { unlinkSync(tmp); } catch {}
+  }
+}
+
+function renderPdfToImage(bytes, label) {
+  const dir = "docs/pdf-screens";
+  mkdirSync(dir, { recursive: true });
+  const safe = label.replace(/[^a-z0-9-]/gi, "-");
+  const tmp = join(tmpdir(), `render-${process.pid}-${Date.now()}.pdf`);
+  const prefix = join(process.cwd(), dir, safe);
+  try {
+    writeFileSync(tmp, bytes);
+    execFileSync("pdftoppm", ["-png", "-r", "100", tmp, prefix], { stdio: "ignore" });
+  } finally {
+    try { unlinkSync(tmp); } catch {}
+  }
+}
+
 function assertPdfEqualsScreen(report, bytes, label) {
   assert.ok(Buffer.from(bytes).toString("latin1").startsWith("%PDF-"), `${label}: not a PDF`);
+  assertPdfFitsPage(bytes, label);
+  renderPdfToImage(bytes, label);
   const text = extractPdfText(bytes);
   assert.ok(text.includes(report.title), `${label}: PDF title missing`);
   assert.ok(text.includes(report.businessName), `${label}: PDF business name missing`);

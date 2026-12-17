@@ -61,7 +61,7 @@ Tick an item only when its work is done and checked.
 - [x] Streamed exports
 - [x] PDF page numbers
 - [x] Brand header and footer
-- [ ] Render check for clipped text
+- [x] Render check for clipped text
 - [x] Job-status endpoint
 - [x] Staging runbook section for scheduled jobs
 - [x] Attachment size limits

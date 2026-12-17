@@ -253,6 +253,15 @@ jobs:
           EMAIL_CRON_SECRET: ci-email-cron-secret
         run: bun run test:reports-e2e
 
+      - name: Upload report PDF images
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-pdf-screens
+          path: docs/pdf-screens
+          if-no-files-found: warn
+
       - name: Auth journey click-through
         env:
           SHOT_BASE: http://127.0.0.1:3100
