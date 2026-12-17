@@ -1443,3 +1443,30 @@ default, so none needs a longer timeout.
 - **The local browser run used the embedded development cluster** and a
   throwaway `saas_e2e` database, not a hosted Postgres.
 - **Invoices are still untouched** (1c).
+
+## Part C3: quality — 17 December 2026
+
+**Status:** timestamp audit, performance indexes, PDF font/page numbers/footer, attachment limits, job-status endpoint, security audit and rate limits are done. Streamed exports, PDF render check for clipped text and screenshot re-review remain open.
+
+### What is built
+
+- **Timestamp/date audit:** report and export dates use the business time zone; `tests/reports-timezone.test.ts` covers two business and two server time zones.
+- **Performance:** migration `0016_performance_indexes.sql`; `tests/performance.test.ts` seeds 10,000 invoices, 20,000 expenses and 50,000 ledger rows on real PostgreSQL; all reports under 1 s.
+- **PDF quality:** Noto Sans (Latin/Arabic) embedded, page numbers, brand footer, note wrapping; reconciliation tests read PDF text back. Detail column widened to avoid clipping.
+- **Attachments:** 5 MB per file and 100 MB per business; `scanAttachment` virus-scan hook (no-op, documented).
+- **Scheduled jobs:** `GET /api/businesses/:businessId/jobs/status` (owner/admin only) returns last successful run of email queue and recurring expenses; staging runbook section added.
+- **Security:** `docs/security-audit.md`; rate limits on exports and the public invoice link; every endpoint has a policy.
+
+### Verified
+
+| Check | Result |
+| --- | --- |
+| `bun run typecheck` | pass |
+| `bun run test` (PGlite) | 277 pass, 3 skip, 0 fail |
+| `bun run test:pg` (real PostgreSQL) | 36/36 files pass |
+
+### Not verified
+
+- **Streamed exports** not implemented: Excel, PDF and CSV are still generated in memory; no progress/cancel UI or test.
+- **Render check for clipped text** not implemented: no PDF-to-image renderer is installed; PDF text is read back as text only.
+- **Screenshots** were not re-reviewed for C3 changes.
