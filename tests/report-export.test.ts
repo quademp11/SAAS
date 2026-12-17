@@ -12,6 +12,7 @@ import {
   reportToXlsx,
   reportTotalsRow,
 } from "../src/server/report-export";
+import { pdfDrawnText } from "../src/server/reports/reconciliation-c2";
 import { freshDatabase } from "./support/db";
 import { ownerWithBusiness } from "./support/fixtures";
 
@@ -148,7 +149,7 @@ describe("the one PDF report exporter", () => {
     const bytes = await reportToPdf(result);
     expect(Buffer.from(bytes).toString("latin1").startsWith("%PDF-")).toBe(true);
 
-    const text = pdfText(bytes);
+    const text = pdfDrawnText(bytes);
     expect(text).toContain("Export fixture");
     expect(text).toContain("Export Co");
     expect(text).toContain("This month: 2026-06-01 to 2026-06-30");
@@ -181,7 +182,7 @@ describe("exports use the same data as the screen", () => {
   }
 
   function expectPdfMatches(bytes: Uint8Array, result: ReportResult) {
-    const text = pdfText(bytes);
+    const text = pdfDrawnText(bytes);
     expect(text).toContain(result.title);
     expect(text).toContain(result.businessName);
     for (const row of result.rows) {

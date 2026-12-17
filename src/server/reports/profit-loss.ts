@@ -47,7 +47,7 @@ export const profitLossReport = defineReport<ProfitLossRow>({
   columns: [
     { key: "line", label: "Line", kind: "text", width: 180 },
     { key: "amount", label: "Amount", kind: "money" },
-    { key: "detail", label: "Detail", kind: "text", width: 220 },
+    { key: "detail", label: "Detail", kind: "text", width: 260 },
   ],
   totals: [],
   run: async ({ tx, businessId, period }) => {

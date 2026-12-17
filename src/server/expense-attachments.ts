@@ -17,6 +17,17 @@ import { safeAttachmentName } from "./expenses";
 import type { PermissionContext } from "./rbac";
 
 export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+/** Total attachment storage allowed for one business. */
+export const MAX_ATTACHMENT_STORAGE_BYTES_PER_BUSINESS = 100 * 1024 * 1024;
+
+/**
+ * Virus-scan hook. Runs before an attachment is stored. It is a no-op in this
+ * prototype; replace it with a real scanner before public launch. The hook must
+ * throw a ValidationError to reject a file.
+ */
+export async function scanAttachment(_bytes: Uint8Array): Promise<void> {
+  // Intentionally empty: no antivirus service is wired yet.
+}
 
 export type StoredAttachment = {
   filename: string;
@@ -133,6 +144,7 @@ export async function saveAttachment(
   if (input.bytes.byteLength > MAX_ATTACHMENT_BYTES) {
     throw new ValidationError("The file is larger than 5 MB");
   }
+  await scanAttachment(input.bytes);
   const contentType = sniffAttachmentType(input.bytes);
   const filename = safeAttachmentName(input.filename);
   const sha256 = createHash("sha256").update(input.bytes).digest("hex");
@@ -145,6 +157,14 @@ export async function saveAttachment(
         [context.businessId, expenseId],
       );
       if (!expenses[0]) throw new NotFoundError("Expense not found");
+
+      const usage = await tx.query<{ total: string }>(
+        `select coalesce(sum(size_bytes), 0)::text as total from expense_attachments where business_id = $1`,
+        [context.businessId],
+      );
+      if (Number(usage[0]?.total ?? "0") + input.bytes.byteLength > MAX_ATTACHMENT_STORAGE_BYTES_PER_BUSINESS) {
+        throw new ValidationError("Attachment storage limit reached for this business");
+      }
 
       await storage.put(storageKey, input.bytes);
       try {

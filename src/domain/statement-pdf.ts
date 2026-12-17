@@ -52,13 +52,13 @@ export async function renderStatementPdf(input: StatementPdfInput): Promise<Uint
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const fontBytes = (name: string) => readFileSync(path.join(process.cwd(), "src", "lib", "fonts", name));
-  const latinRegular = await doc.embedFont(fontBytes("NotoSans-Regular.ttf"));
-  const latinBold = await doc.embedFont(fontBytes("NotoSans-Bold.ttf"));
-  const arabicRegular = await doc.embedFont(fontBytes("NotoSansArabic-Regular.ttf"));
-  const arabicBold = await doc.embedFont(fontBytes("NotoSansArabic-Bold.ttf"));
   const hasArabic = /[\u0600-\u06FF]/.test(JSON.stringify(input));
-  const regular = hasArabic ? arabicRegular : latinRegular;
-  const bold = hasArabic ? arabicBold : latinBold;
+  const regular = hasArabic
+    ? await doc.embedFont(fontBytes("NotoSansArabic-Regular.ttf"))
+    : await doc.embedFont(fontBytes("NotoSans-Regular.ttf"));
+  const bold = hasArabic
+    ? await doc.embedFont(fontBytes("NotoSansArabic-Bold.ttf"))
+    : await doc.embedFont(fontBytes("NotoSans-Bold.ttf"));
   const ink = rgb(0.12, 0.14, 0.18);
   const muted = rgb(0.42, 0.46, 0.52);
   const line = rgb(0.87, 0.88, 0.91);

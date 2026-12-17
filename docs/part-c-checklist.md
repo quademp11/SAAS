@@ -64,6 +64,6 @@ Tick an item only when its work is done and checked.
 - [ ] Render check for clipped text
 - [ ] Job-status endpoint
 - [ ] Staging runbook section for scheduled jobs
-- [ ] Attachment size limits
-- [ ] Virus-scan hook note
+- [x] Attachment size limits
+- [x] Virus-scan hook note
 - [ ] Screenshots reviewed

@@ -1,0 +1,10 @@
+import { PDFDocument } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+const pdf = await PDFDocument.create();
+pdf.registerFontkit(fontkit);
+const fb = (n)=>readFileSync(path.join("src","lib","fonts",n));
+const f = await pdf.embedFont(fb("NotoSans-Regular.ttf"));
+const text = "Account 6000 (ledger postings outside expense categories)";
+console.log("width:", f.widthOfTextAtSize(text, 8.5));

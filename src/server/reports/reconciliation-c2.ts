@@ -566,19 +566,75 @@ export async function assertDashboardReconciles(
   return reconciliation;
 }
 
-/** Read every text string drawn in a PDF made by pdf-lib. */
+/** Read every text string drawn in a PDF made by pdf-lib, decoding embedded subset fonts via their ToUnicode CMaps. */
 export function pdfDrawnText(bytes: Uint8Array): string {
   const raw = Buffer.from(bytes).toString("latin1");
-  const drawn: string[] = [];
+  // Collect ToUnicode CMaps from every font in the document so subset glyph
+  // codes can be mapped back to Unicode text.
+  const cmap = new Map<number, string>();
+  let cmapStreams = 0;
   const streamPattern = /(?<!end)stream\r?\n/g;
-  let match: RegExpExecArray | null;
-  while ((match = streamPattern.exec(raw)) !== null) {
-    const start = match.index + match[0].length;
+  let streamMatch: RegExpExecArray | null;
+  while ((streamMatch = streamPattern.exec(raw)) !== null) {
+    const start = streamMatch.index + streamMatch[0].length;
     const end = raw.indexOf("endstream", start);
     if (end === -1) continue;
     let content = Buffer.from(raw.slice(start, end), "latin1");
-    const dictionaryStart = raw.lastIndexOf("<<", match.index);
-    if (raw.slice(dictionaryStart, match.index).includes("/FlateDecode")) {
+    const dictionaryStart = raw.lastIndexOf("<<", streamMatch.index);
+    const dictionary = raw.slice(dictionaryStart, streamMatch.index);
+    if (dictionary.includes("/FlateDecode")) {
+      try {
+        content = inflateSync(content);
+      } catch {
+        continue;
+      }
+    }
+    const text = content.toString("latin1");
+    if (!text.includes("beginbfchar") && !text.includes("beginbfrange")) continue;
+    cmapStreams++;
+    // bfchar: <srcCode> <dstUnicode>
+    const bfcharSection = text.match(/beginbfchar([\s\S]*?)endbfchar/g);
+    for (const section of bfcharSection ?? []) {
+      const pairRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let pair: RegExpExecArray | null;
+      while ((pair = pairRe.exec(section)) !== null) {
+        const src = parseInt(pair[1]!, 16);
+        const dstHex = pair[2]!;
+        let dst = "";
+        for (let i = 0; i + 4 <= dstHex.length; i += 4) {
+          dst += String.fromCharCode(parseInt(dstHex.slice(i, i + 4), 16));
+        }
+        if (dst === "") dst = String.fromCharCode(parseInt(dstHex, 16));
+        cmap.set(src, dst);
+      }
+    }
+    // bfrange: <start> <end> <dstStart>
+    const bfrangeSection = text.match(/beginbfrange([\s\S]*?)endbfrange/g);
+    for (const section of bfrangeSection ?? []) {
+      const rangeRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let range: RegExpExecArray | null;
+      while ((range = rangeRe.exec(section)) !== null) {
+        const startCode = parseInt(range[1]!, 16);
+        const endCode = parseInt(range[2]!, 16);
+        const dstStart = parseInt(range[3]!, 16);
+        for (let code = startCode; code <= endCode; code++) {
+          cmap.set(code, String.fromCharCode(dstStart + (code - startCode)));
+        }
+      }
+    }
+  }
+
+  const drawn: string[] = [];
+  const contentPattern = /(?<!end)stream\r?\n/g;
+  let contentMatch: RegExpExecArray | null;
+  while ((contentMatch = contentPattern.exec(raw)) !== null) {
+    const start = contentMatch.index + contentMatch[0].length;
+    const end = raw.indexOf("endstream", start);
+    if (end === -1) continue;
+    let content = Buffer.from(raw.slice(start, end), "latin1");
+    const dictionaryStart = raw.lastIndexOf("<<", contentMatch.index);
+    const dictionary = raw.slice(dictionaryStart, contentMatch.index);
+    if (dictionary.includes("/FlateDecode")) {
       try {
         content = inflateSync(content);
       } catch {
@@ -594,7 +650,21 @@ export function pdfDrawnText(bytes: Uint8Array): string {
         drawn.push(token.groups.literal.replace(/\\([()\\])/g, "$1"));
       } else {
         const hex = (token.groups?.hex ?? "").replace(/\s+/g, "");
-        drawn.push(Buffer.from(hex, "hex").toString("latin1"));
+        if (cmap.size > 0 && hex.length % 4 === 0) {
+          let decoded = "";
+          for (let i = 0; i + 4 <= hex.length; i += 4) {
+            const code = parseInt(hex.slice(i, i + 4), 16);
+            const mapped = cmap.get(code);
+            decoded += mapped !== undefined ? mapped : String.fromCharCode(code);
+          }
+          drawn.push(decoded);
+        } else {
+          let decoded = "";
+          for (let i = 0; i + 2 <= hex.length; i += 2) {
+            decoded += String.fromCharCode(parseInt(hex.slice(i, i + 2), 16));
+          }
+          drawn.push(decoded);
+        }
       }
     }
   }

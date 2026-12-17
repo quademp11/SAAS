@@ -93,13 +93,14 @@ export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const fontBytes = (name: string) => readFileSync(path.join(process.cwd(), "src", "lib", "fonts", name));
-  const latinRegular = await pdf.embedFont(fontBytes("NotoSans-Regular.ttf"));
-  const latinBold = await pdf.embedFont(fontBytes("NotoSans-Bold.ttf"));
-  const arabicRegular = await pdf.embedFont(fontBytes("NotoSansArabic-Regular.ttf"));
-  const arabicBold = await pdf.embedFont(fontBytes("NotoSansArabic-Bold.ttf"));
   const hasArabic = /[\u0600-\u06FF]/.test(JSON.stringify(result));
-  const regular = hasArabic ? arabicRegular : latinRegular;
-  const bold = hasArabic ? arabicBold : latinBold;  const ink = rgb(0.12, 0.13, 0.15);
+  const regular = hasArabic
+    ? await pdf.embedFont(fontBytes("NotoSansArabic-Regular.ttf"))
+    : await pdf.embedFont(fontBytes("NotoSans-Regular.ttf"));
+  const bold = hasArabic
+    ? await pdf.embedFont(fontBytes("NotoSansArabic-Bold.ttf"))
+    : await pdf.embedFont(fontBytes("NotoSans-Bold.ttf"));
+  const ink = rgb(0.12, 0.13, 0.15);
   const muted = rgb(0.4, 0.42, 0.46);
   const rule = rgb(0.85, 0.86, 0.89);
   // Wide reports use landscape so their columns have room for the full text.

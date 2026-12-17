@@ -10,6 +10,7 @@ import { createDraft, finalizeInvoice } from "../src/server/invoices";
 import { createPayment, listPaymentMethods } from "../src/server/payments";
 import type { PermissionContext } from "../src/server/rbac";
 import { exportReport, reportHeaderRow, reportTotalsRow } from "../src/server/report-export";
+import { pdfDrawnText } from "../src/server/reports/reconciliation-c2";
 import type { ReportDefinition, ReportRow } from "../src/server/reports/definition";
 import {
   assertReceivablesAgeingReconciles,
@@ -305,7 +306,7 @@ describe("report reconciliations", () => {
           });
         } else {
           expect(Buffer.from(file.bytes).toString("latin1").startsWith("%PDF-")).toBe(true);
-          const text = pdfText(file.bytes);
+          const text = pdfDrawnText(file.bytes);
           expect(text).toContain(screen.title);
           expect(text).toContain(screen.businessName);
           for (const row of screen.rows) {
