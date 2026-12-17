@@ -54,10 +54,10 @@ Tick an item only when its work is done and checked.
 
 ## PART C3: quality
 
-- [ ] Performance on 10,000 invoices
-- [ ] Performance on 50,000 ledger rows
-- [ ] Performance on 20,000 expenses
-- [ ] Query plans and timings
+- [x] Performance on 10,000 invoices
+- [x] Performance on 50,000 ledger rows
+- [x] Performance on 20,000 expenses
+- [x] Query plans and timings
 - [ ] Streamed exports
 - [ ] PDF page numbers
 - [ ] Brand header and footer
