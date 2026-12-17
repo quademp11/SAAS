@@ -72,9 +72,11 @@ type LockedInvoice = {
 
 function isoDate(value: string | Date): string {
   if (typeof value === "string") return value.slice(0, 10);
-  const month = String(value.getMonth() + 1).padStart(2, "0");
-  const day = String(value.getDate()).padStart(2, "0");
-  return `${value.getFullYear()}-${month}-${day}`;
+  const useUtc = value.getUTCHours() === 0 && value.getUTCMinutes() === 0 && value.getUTCSeconds() === 0 && value.getUTCMilliseconds() === 0;
+  const year = useUtc ? value.getUTCFullYear() : value.getFullYear();
+  const month = String((useUtc ? value.getUTCMonth() : value.getMonth()) + 1).padStart(2, "0");
+  const day = String(useUtc ? value.getUTCDate() : value.getDate()).padStart(2, "0");
+  return `${String(year).padStart(4, "0")}-${month}-${day}`;
 }
 
 async function lockInvoices(tx: Tx, businessId: string, ids: string[]): Promise<Map<string, LockedInvoice>> {
