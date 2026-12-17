@@ -12,6 +12,10 @@
  */
 import assert from "node:assert/strict";
 import { inflateSync } from "node:zlib";
+import { execFileSync } from "node:child_process";
+import { writeFileSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
 import * as XLSX from "xlsx";
 import { BASE, buildSession } from "./harness.mjs";
@@ -117,9 +121,22 @@ function assertWorkbookEqualsScreen(report, bytes, label) {
   });
 }
 
+function extractPdfText(bytes) {
+  const tmp = join(tmpdir(), `report-${process.pid}-${Date.now()}.pdf`);
+  try {
+    writeFileSync(tmp, bytes);
+    return execFileSync("pdftotext", ["-layout", tmp, "-"], { encoding: "utf8" });
+  } catch (error) {
+    // Fall back to the built-in extractor when poppler is unavailable.
+    return pdfDrawnText(bytes);
+  } finally {
+    try { unlinkSync(tmp); } catch {}
+  }
+}
+
 function assertPdfEqualsScreen(report, bytes, label) {
   assert.ok(Buffer.from(bytes).toString("latin1").startsWith("%PDF-"), `${label}: not a PDF`);
-  const text = pdfDrawnText(bytes);
+  const text = extractPdfText(bytes);
   assert.ok(text.includes(report.title), `${label}: PDF title missing`);
   assert.ok(text.includes(report.businessName), `${label}: PDF business name missing`);
   for (const row of report.rows) {

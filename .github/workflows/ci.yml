@@ -238,6 +238,11 @@ jobs:
           EMAIL_CRON_SECRET: ci-email-cron-secret
         run: bun run test:reports
 
+      # poppler-utils provides pdftotext, used by the e2e report checks to read
+      # subset-embedded fonts.
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
       # A month of mixed activity in a New York business: every report and the
       # dashboard reconcile, exports read back equal the screen, and a second
       # business is refused every report route.
