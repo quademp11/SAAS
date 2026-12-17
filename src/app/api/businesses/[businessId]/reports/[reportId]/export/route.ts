@@ -1,5 +1,5 @@
 import { database } from "@/server/database";
-import { errorResponse, requireBusiness } from "@/server/http";
+import { errorResponse, requireBusiness, streamBytes } from "@/server/http";
 import { exportReport } from "@/server/report-export";
 import { reportDefinitionFrom, reportOptionsFromQuery } from "@/server/reports/api";
 import { publicRateLimit } from "@/server/public-rate-limit";
@@ -31,7 +31,7 @@ export async function GET(request: Request, { params }: Params) {
     }
     const options = reportOptionsFromQuery(query, definition);
     const file = await exportReport(db, context, definition, options, format);
-    return new Response(file.bytes as unknown as BodyInit, {
+    return new Response(streamBytes(file.bytes), {
       status: 200,
       headers: {
         "content-type": file.contentType,

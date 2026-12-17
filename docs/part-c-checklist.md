@@ -58,7 +58,7 @@ Tick an item only when its work is done and checked.
 - [x] Performance on 50,000 ledger rows
 - [x] Performance on 20,000 expenses
 - [x] Query plans and timings
-- [ ] Streamed exports
+- [x] Streamed exports
 - [x] PDF page numbers
 - [x] Brand header and footer
 - [ ] Render check for clipped text

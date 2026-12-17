@@ -1,5 +1,5 @@
 import { database } from "@/server/database";
-import { errorResponse, json, requireBusiness } from "@/server/http";
+import { errorResponse, json, requireBusiness, streamBytes } from "@/server/http";
 import { pdfResponse } from "@/server/pdf-response";
 import { customerStatementPdf, customerStatementXlsx } from "@/server/statement-export";
 
@@ -15,7 +15,7 @@ export async function GET(request: Request, context: Params) {
 
     if (format === "xlsx") {
       const bytes = await customerStatementXlsx(db, ctx, customerId);
-      return new Response(bytes as unknown as BodyInit, {
+      return new Response(streamBytes(bytes), {
         headers: {
           "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "content-disposition": 'attachment; filename="statement.xlsx"',

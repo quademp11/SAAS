@@ -4,8 +4,9 @@ import { reportBusiness } from "@/server/report-business";
 import { withTenant } from "@/server/db";
 import { database } from "@/server/database";
 import { ValidationError } from "@/server/errors";
-import { errorResponse, requireBusiness } from "@/server/http";
+import { errorResponse, requireBusiness, streamBytes } from "@/server/http";
 import { parseListParams, safeFileName, toCsv, toXlsx, type ExportColumn, type ExportRow } from "@/server/list-query";
+
 import { allProducts, PRODUCT_SORTS } from "@/server/products";
 import { allSuppliers, SUPPLIER_SORTS } from "@/server/suppliers";
 import type { PermissionContext } from "@/server/rbac";
@@ -118,7 +119,7 @@ export async function GET(request: Request, context: { params: Promise<{ busines
 
     if (format === "xlsx") {
       const bytes = await toXlsx(exportData.columns, exportData.data, exportData.label);
-      return new Response(new Blob([bytes as BlobPart]), {
+      return new Response(streamBytes(bytes), {
         status: 200,
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -127,7 +128,7 @@ export async function GET(request: Request, context: { params: Promise<{ busines
         },
       });
     }
-    return new Response(toCsv(exportData.columns, exportData.data), {
+    return new Response(streamBytes(new TextEncoder().encode(toCsv(exportData.columns, exportData.data))), {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

@@ -13,6 +13,17 @@ import type { Permission, PermissionContext } from "./rbac";
 
 export const SESSION_COOKIE = "session";
 
+export function streamBytes(bytes: Uint8Array, chunkSize = 64 * 1024): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        controller.enqueue(bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
+      }
+      controller.close();
+    },
+  });
+}
+
 export function json(data: unknown, status = 200): NextResponse {
   return NextResponse.json(data, { status, headers: { "cache-control": "no-store" } });
 }
