@@ -4,7 +4,11 @@
  * never show different data from the screen.
  */
 
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { brand } from "@/lib/brand";
 import * as XLSX from "xlsx";
 import { recordAudit } from "./audit";
 import { authorize, type PermissionContext } from "./rbac";
@@ -87,9 +91,15 @@ function reportColumnWidths(columns: ReportResult["columns"], usable: number): n
  */
 export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const ink = rgb(0.12, 0.13, 0.15);
+  pdf.registerFontkit(fontkit);
+  const fontBytes = (name: string) => readFileSync(path.join(process.cwd(), "src", "lib", "fonts", name));
+  const latinRegular = await pdf.embedFont(fontBytes("NotoSans-Regular.ttf"));
+  const latinBold = await pdf.embedFont(fontBytes("NotoSans-Bold.ttf"));
+  const arabicRegular = await pdf.embedFont(fontBytes("NotoSansArabic-Regular.ttf"));
+  const arabicBold = await pdf.embedFont(fontBytes("NotoSansArabic-Bold.ttf"));
+  const hasArabic = /[\u0600-\u06FF]/.test(JSON.stringify(result));
+  const regular = hasArabic ? arabicRegular : latinRegular;
+  const bold = hasArabic ? arabicBold : latinBold;  const ink = rgb(0.12, 0.13, 0.15);
   const muted = rgb(0.4, 0.42, 0.46);
   const rule = rgb(0.85, 0.86, 0.89);
   // Wide reports use landscape so their columns have room for the full text.
@@ -209,11 +219,35 @@ export async function reportToPdf(result: ReportResult): Promise<Uint8Array> {
   });
   y -= 18;
 
+  const wrapText = (text: string, font: typeof regular, size: number, maxWidth: number) => {
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const test = current ? `${current} ${word}` : word;
+      if (font.widthOfTextAtSize(test, size) <= maxWidth) current = test;
+      else {
+        if (current) lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+    return lines.length > 0 ? lines : [text];
+  };
   for (const note of result.notes) {
-    newPageIfNeeded(12);
-    page.drawText(fitText(note, regular, 8.5, usable), { x: MARGIN, y, size: 8.5, font: regular, color: muted });
-    y -= 12;
+    for (const line of wrapText(note, regular, 8.5, usable)) {
+      newPageIfNeeded(12);
+      page.drawText(line, { x: MARGIN, y, size: 8.5, font: regular, color: muted });
+      y -= 12;
+    }
   }
+
+  // Page numbers and a brand footer on every page.
+  const pages = pdf.getPages();
+  pages.forEach((p, index) => {
+    const footer = `${brand.name}  |  Page ${index + 1} of ${pages.length}`;
+    p.drawText(footer, { x: MARGIN, y: 18, size: 8, font: regular, color: muted });
+  });
 
   return pdf.save();
 }

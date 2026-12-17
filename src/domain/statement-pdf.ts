@@ -4,7 +4,10 @@
  * from the ledger, never from arithmetic here.
  */
 
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { formatMoney } from "./money";
 
 export type StatementPdfEntry = {
@@ -47,8 +50,15 @@ function money(currency: string, value: string | number | bigint): string {
 
 export async function renderStatementPdf(input: StatementPdfInput): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  const regular = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  doc.registerFontkit(fontkit);
+  const fontBytes = (name: string) => readFileSync(path.join(process.cwd(), "src", "lib", "fonts", name));
+  const latinRegular = await doc.embedFont(fontBytes("NotoSans-Regular.ttf"));
+  const latinBold = await doc.embedFont(fontBytes("NotoSans-Bold.ttf"));
+  const arabicRegular = await doc.embedFont(fontBytes("NotoSansArabic-Regular.ttf"));
+  const arabicBold = await doc.embedFont(fontBytes("NotoSansArabic-Bold.ttf"));
+  const hasArabic = /[\u0600-\u06FF]/.test(JSON.stringify(input));
+  const regular = hasArabic ? arabicRegular : latinRegular;
+  const bold = hasArabic ? arabicBold : latinBold;
   const ink = rgb(0.12, 0.14, 0.18);
   const muted = rgb(0.42, 0.46, 0.52);
   const line = rgb(0.87, 0.88, 0.91);
@@ -165,6 +175,11 @@ export async function renderStatementPdf(input: StatementPdfInput): Promise<Uint
   });
 
   page.drawText(clean(`Made with ${input.brandName}`), { x: MARGIN, y: MARGIN + 10, size: 7, font: regular, color: muted });
+
+  const pages = doc.getPages();
+  pages.forEach((p, index) => {
+    p.drawText(`${input.brandName}  |  Page ${index + 1} of ${pages.length}`, { x: MARGIN, y: 18, size: 8, font: regular, color: muted });
+  });
 
   return doc.save();
 }

@@ -4,12 +4,16 @@
  * a file cannot disagree with what the owner sees.
  */
 
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, rgb } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import * as XLSX from "xlsx";
 import { formatMoney } from "@/domain/money";
 import { accountStatement, type AccountStatement } from "./accounts";
 import { withTenant, type Db } from "./db";
 import { businessSettings } from "./invoices";
+import { brand } from "@/lib/brand";
 import { listExpenses, listExpenseCategories, type ExpenseDetail } from "./expenses";
 import type { PermissionContext } from "./rbac";
 
@@ -181,8 +185,10 @@ async function renderTablePdf(options: {
   rows: string[][];
 }): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  pdf.registerFontkit(fontkit);
+  const fontBytes = (name: string) => readFileSync(path.join(process.cwd(), "src", "lib", "fonts", name));
+  const font = await pdf.embedFont(fontBytes("NotoSans-Regular.ttf"));
+  const bold = await pdf.embedFont(fontBytes("NotoSans-Bold.ttf"));
   const page = () => {
     const created = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     created.drawText(options.title.slice(0, 90), {
@@ -238,6 +244,11 @@ async function renderTablePdf(options: {
     });
     y -= 13;
   }
+
+  const pages = pdf.getPages();
+  pages.forEach((p, index) => {
+    p.drawText(`${brand.name}  |  Page ${index + 1} of ${pages.length}`, { x: MARGIN, y: 18, size: 8, font, color: rgb(0.4, 0.42, 0.46) });
+  });
 
   return pdf.save();
 }
